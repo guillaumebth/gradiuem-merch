@@ -14,11 +14,11 @@ export const SPLASH_HOLD = 750
 
 /** Le bouton noir du store : Discover the collection, play, Add to cart. */
 export const SHOP_BUTTON =
-  "h-[calc(var(--u)*54)] cursor-pointer rounded-full bg-black transition-colors hover:bg-shop-button-hover shadow-[0_24px_10px_rgb(0_0_0/0.01),0_13px_8px_rgb(0_0_0/0.05),0_6px_6px_rgb(0_0_0/0.09),0_1px_3px_rgb(0_0_0/0.1)] outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2"
+  "h-[calc(var(--u)*54)] cursor-pointer rounded-full bg-black transition-colors hover:bg-shop-button-hover shadow-[inset_0_4px_4px_rgb(255_255_255/0.2),0_24px_10px_rgb(0_0_0/0.01),0_13px_8px_rgb(0_0_0/0.05),0_6px_6px_rgb(0_0_0/0.09),0_1px_3px_rgb(0_0_0/0.1)] outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2"
 export const SHOP_BUTTON_LABEL = "text-[calc(var(--u)*15)] font-semibold tracking-[-0.02em] whitespace-nowrap text-white"
 
 /** Coordonnées du spectre dans la maquette. */
-export const WAVE = { left: 120, top: 231, width: 1200, height: 347, centerY: 408 }
+export const WAVE = { left: 120, top: 191, width: 1200, height: 347, centerY: 368 }
 
 export type Product = {
   id: string
@@ -36,7 +36,7 @@ const IMAGE_SIZE = 145
 export const PRODUCT_SIZE = IMAGE_SIZE
 
 /** Tous les items sont alignés sur la même ligne (px de la maquette). */
-export const PRODUCT_ROW_TOP = 605
+export const PRODUCT_ROW_TOP = 565
 export const PRODUCT_LABEL_TOP = 154
 
 const CLOTHING_SIZES = ["S", "M", "L"]
@@ -64,13 +64,13 @@ export const productProgress = (product: Product) => progressAt(product.x + IMAG
 
 /** Les pastilles qui écrivent GRADIUM au fil du son (centre en px). */
 export const LETTERS = [
-  { letter: "G", x: 200, y: 367 },
-  { letter: "R", x: 263, y: 428 },
-  { letter: "A", x: 294, y: 396 },
-  { letter: "D", x: 518, y: 438 },
-  { letter: "I", x: 755, y: 372 },
-  { letter: "U", x: 989, y: 432 },
-  { letter: "M", x: 1269, y: 386 },
+  { letter: "G", x: 200, y: 327 },
+  { letter: "R", x: 263, y: 388 },
+  { letter: "A", x: 294, y: 356 },
+  { letter: "D", x: 518, y: 398 },
+  { letter: "I", x: 755, y: 332 },
+  { letter: "U", x: 989, y: 392 },
+  { letter: "M", x: 1269, y: 346 },
 ]
 
 export function formatTime(seconds: number) {

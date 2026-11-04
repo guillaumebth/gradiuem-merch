@@ -11,8 +11,8 @@ import { DURATION, formatTime, type Product, productProgress, PRODUCTS, u } from
 import { cn } from "@/lib/utils"
 
 const SEEK_MARGIN = 0.01
-const DISCOVER = { label: "Discover the collection", width: 208 }
-const LISTEN_AGAIN = { label: "Listen again", width: 140 }
+/** Le timer se cale au-dessus du bouton play, décalé par le bouton panier à sa droite. */
+const PLAY_OFFSET = -28.5
 
 export function ShopExperience() {
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -26,9 +26,6 @@ export function ShopExperience() {
 
   const finished = time >= DURATION
   const progress = time / DURATION
-  const callToAction = !started ? DISCOVER : finished ? LISTEN_AGAIN : null
-  // Le texte reste en place pendant que la pilule se rétracte.
-  const pill = finished ? LISTEN_AGAIN : DISCOVER
   const currentProduct = PRODUCTS.findLast((product) => progress >= productProgress(product))
 
   useEffect(() => {
@@ -123,16 +120,15 @@ export function ShopExperience() {
           "pointer-events-none absolute left-1/2 -translate-x-1/2 text-[calc(var(--u)*14)] leading-none font-semibold tracking-[-0.02em] whitespace-nowrap text-black tabular-nums transition-opacity duration-500 select-none",
           started ? "opacity-100" : "opacity-0"
         )}
-        style={{ bottom: u(96) }}
+        style={{ bottom: u(122), marginLeft: u(PLAY_OFFSET) }}
       >
         {formatTime(time)}
       </p>
 
       <PlayerButton
         playing={playing}
-        pillVisible={callToAction !== null}
-        label={pill.label}
-        labelWidth={pill.width}
+        hintVisible={!started || finished}
+        hint={finished ? "Listen again" : "Discover the collection"}
         onToggle={togglePlay}
       />
 
@@ -141,7 +137,7 @@ export function ShopExperience() {
         onClick={() => setMuted(!muted)}
         aria-pressed={muted}
         className="absolute cursor-pointer text-[calc(var(--u)*12)] font-bold tracking-[-0.02em] uppercase outline-none transition-colors hover:text-shop-button-hover focus-visible:underline"
-        style={{ bottom: u(26), right: u(44) }}
+        style={{ bottom: u(52), right: u(44) }}
       >
         Sound: {muted ? "Off" : "On"}
       </button>
