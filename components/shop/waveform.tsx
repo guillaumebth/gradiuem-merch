@@ -78,16 +78,10 @@ export function Waveform({ time, playing, finished, onSeek }: WaveformProps) {
       })}
 
       <div
-        className="pointer-events-none absolute z-20 w-[calc(var(--u)*4)] -translate-x-1/2"
-        style={{
-          left: `${progress * 100}%`,
-          top: u(6),
-          bottom: 0,
-          backgroundImage: `radial-gradient(circle, #000 ${u(1.3)}, transparent ${u(1.6)})`,
-          backgroundSize: `100% ${u(6.2)}`,
-        }}
+        className="pointer-events-none absolute z-20 w-[calc(var(--u)*1)] -translate-x-1/2 bg-black"
+        style={{ left: `${progress * 100}%`, top: u(40), bottom: u(40) }}
       >
-        <span className="absolute -top-[calc(var(--u)*6)] left-1/2 size-[calc(var(--u)*10.64)] -translate-x-1/2 rounded-full bg-black" />
+        <span className="absolute -top-[calc(var(--u)*3)] left-1/2 size-[calc(var(--u)*6)] -translate-x-1/2 rounded-full bg-black" />
       </div>
     </div>
   )
