@@ -5,7 +5,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 import { useState } from "react"
 
 import { Dialog, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog"
-import { type Product, PRODUCT_DESCRIPTION, SHOP_BUTTON, SHOP_BUTTON_LABEL, u } from "@/lib/shop"
+import { type Product, SHOP_BUTTON, SHOP_BUTTON_LABEL, u } from "@/lib/shop"
 import { cn } from "@/lib/utils"
 
 const PANEL_WIDTH = 621
@@ -69,7 +69,7 @@ function ProductDetails({ product, onAdd }: { product: Product; onAdd: () => voi
         className="absolute text-[calc(var(--u)*10)] leading-normal font-medium tracking-[-0.02em] whitespace-pre-line text-black uppercase"
         style={{ left: u(50), top: u(464), width: u(496) }}
       >
-        {PRODUCT_DESCRIPTION}
+        {product.description}
       </DialogDescription>
 
       <div className="absolute inset-x-0 h-px bg-shop-line" style={{ top: u(FOOTER_TOP) }} />
@@ -95,7 +95,7 @@ function ProductDetails({ product, onAdd }: { product: Product; onAdd: () => voi
         type="button"
         onClick={onAdd}
         className={cn(SHOP_BUTTON, SHOP_BUTTON_LABEL, "absolute")}
-        style={{ right: u(40), bottom: u(22), width: u(142) }}
+        style={{ right: u(40), bottom: u(27), width: u(142) }}
       >
         Add to cart
       </button>

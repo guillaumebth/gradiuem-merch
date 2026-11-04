@@ -6,9 +6,9 @@ import Image from "next/image"
 import { SHOP_BUTTON, u } from "@/lib/shop"
 import { cn } from "@/lib/utils"
 
-const PLAY_WIDTH = 195
+const PLAY_WIDTH = 160
 const GAP = 3
-const HINT_TOP = 58
+const HINT_TOP = 48
 
 type PlayerButtonProps = {
   playing: boolean
@@ -30,14 +30,14 @@ export function PlayerButton({ playing, hintVisible, hint, onToggle }: PlayerBut
           style={{ width: u(PLAY_WIDTH) }}
         >
           {playing ? (
-            <Pause className="size-[calc(var(--u)*17)] fill-white stroke-white" />
+            <Pause className="size-[calc(var(--u)*14)] fill-white stroke-white" />
           ) : (
             <Image
               src="/shop/play.svg"
               alt=""
               width={14}
               height={13}
-              className="h-[calc(var(--u)*13)] w-[calc(var(--u)*14)] rotate-90"
+              className="h-[calc(var(--u)*10.5)] w-[calc(var(--u)*11.5)] rotate-90"
             />
           )}
         </button>
@@ -57,9 +57,9 @@ export function PlayerButton({ playing, hintVisible, hint, onToggle }: PlayerBut
       <button
         type="button"
         aria-label="Voir le panier"
-        className={cn(SHOP_BUTTON, "flex w-[calc(var(--u)*54)] items-center justify-center")}
+        className={cn(SHOP_BUTTON, "flex w-[calc(var(--u)*44)] items-center justify-center")}
       >
-        <Image src="/shop/cart.svg" alt="" width={24} height={24} className="size-[calc(var(--u)*20)]" />
+        <Image src="/shop/cart.svg" alt="" width={24} height={24} className="size-[calc(var(--u)*16)]" />
       </button>
     </div>
   )

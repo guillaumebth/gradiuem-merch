@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 
 const SEEK_MARGIN = 0.01
 /** Le timer se cale au-dessus du bouton play, décalé par le bouton panier à sa droite. */
-const PLAY_OFFSET = -28.5
+const PLAY_OFFSET = -23.5
 
 export function ShopExperience() {
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -120,7 +120,7 @@ export function ShopExperience() {
           "pointer-events-none absolute left-1/2 -translate-x-1/2 text-[calc(var(--u)*14)] leading-none font-semibold tracking-[-0.02em] whitespace-nowrap text-black tabular-nums transition-opacity duration-500 select-none",
           started ? "opacity-100" : "opacity-0"
         )}
-        style={{ bottom: u(122), marginLeft: u(PLAY_OFFSET) }}
+        style={{ bottom: u(112), marginLeft: u(PLAY_OFFSET) }}
       >
         {formatTime(time)}
       </p>

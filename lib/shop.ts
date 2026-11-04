@@ -14,7 +14,7 @@ export const SPLASH_HOLD = 750
 
 /** Le bouton noir du store : Discover the collection, play, Add to cart. */
 export const SHOP_BUTTON =
-  "h-[calc(var(--u)*54)] cursor-pointer rounded-full bg-black transition-colors hover:bg-shop-button-hover shadow-[inset_0_4px_4px_rgb(255_255_255/0.2),0_24px_10px_rgb(0_0_0/0.01),0_13px_8px_rgb(0_0_0/0.05),0_6px_6px_rgb(0_0_0/0.09),0_1px_3px_rgb(0_0_0/0.1)] outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2"
+  "h-[calc(var(--u)*44)] cursor-pointer rounded-full bg-black transition-colors hover:bg-shop-button-hover shadow-[inset_0_4px_4px_rgb(255_255_255/0.2),0_24px_10px_rgb(0_0_0/0.01),0_13px_8px_rgb(0_0_0/0.05),0_6px_6px_rgb(0_0_0/0.09),0_1px_3px_rgb(0_0_0/0.1)] outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2"
 export const SHOP_BUTTON_LABEL = "text-[calc(var(--u)*15)] font-semibold tracking-[-0.02em] whitespace-nowrap text-white"
 
 /** Coordonnées du spectre dans la maquette. */
@@ -27,6 +27,7 @@ export type Product = {
   /** Position horizontale de l'image dans la maquette (px). */
   x: number
   price: string
+  description: string
   /** Absent pour les items sans taille. */
   sizes?: string[]
 }
@@ -41,20 +42,12 @@ export const PRODUCT_LABEL_TOP = 154
 
 const CLOTHING_SIZES = ["S", "M", "L"]
 
-// Textes et prix provisoires, identiques pour tous les items en attendant les vrais.
-const PLACEHOLDER_PRICE = "€79,99"
-
-export const PRODUCT_DESCRIPTION = `A statement in elevated comfort. Crafted in Europe from heavyweight 500gsm organic cotton, offering a structured silhouette with a soft, brushed interior finish.
-Constructed using ring compact spun, long staple cotton, it delivers exceptional durability, smoothness, and long-lasting shape retention. Designed with a slightly dropped shoulder, refined ribbed trims, and a clean classic fit, it's fully made in Portugal — a balance of craftsmanship and everyday luxury.
-
-Due to high demand please allow 7 weeks for your order to arrive.`
-
 export const PRODUCTS: Product[] = [
-  { id: "polo", name: "GR-POLO", image: "/shop/polo.png", x: 156, price: PLACEHOLDER_PRICE, sizes: CLOTHING_SIZES },
-  { id: "longsleeve", name: "GR-LONGSLEEVE", image: "/shop/longsleeve.png", x: 396, price: PLACEHOLDER_PRICE, sizes: CLOTHING_SIZES },
-  { id: "keychain", name: "GR-KEYCHAIN", image: "/shop/keychain.png", x: 659, price: PLACEHOLDER_PRICE },
-  { id: "cap", name: "GR-CAP", image: "/shop/cap.png", x: 937, price: PLACEHOLDER_PRICE },
-  { id: "hoodie", name: "GR-HOODIE", image: "/shop/hoodie.png", x: 1184, price: PLACEHOLDER_PRICE, sizes: CLOTHING_SIZES },
+  { id: "polo", name: "GR-POLO", image: "/shop/polo.png", x: 156, price: "€89", description: "A rugby polo for people who never stop talking. Black body, white collar, and a chest band that says the name out loud.\nBuilt for long calls, loud rooms, and zero awkward silences.", sizes: CLOTHING_SIZES },
+  { id: "longsleeve", name: "GR-LONGSLEEVE", image: "/shop/longsleeve.png", x: 396, price: "€59", description: "Two layers, one voice. A white tee over black sleeves, with Gradium running down the arm.\nLow latency. Long sleeves.", sizes: CLOTHING_SIZES },
+  { id: "keychain", name: "GR-KEYCHAIN", image: "/shop/keychain.png", x: 659, price: "€15", description: "Your keys, now with a voice. The Gradium wordmark, ready to go everywhere you do.\nIt won't talk back. Yet." },
+  { id: "cap", name: "GR-CAP", image: "/shop/cap.png", x: 937, price: "€35", description: "A clean white cap with the wordmark up front. Nothing to add, nothing to repeat.\nSay it once. Wear it every day." },
+  { id: "hoodie", name: "GR-HOODIE", image: "/shop/hoodie.png", x: 1184, price: "€99", description: "Big on comfort, quiet on branding. A black hoodie with a small logo on the pocket.\nMade for late-night builds and first-take voices.", sizes: CLOTHING_SIZES },
 ]
 
 /** Moment du son (de 0 à 1) où la tête de lecture atteint le centre d'un élément. */
