@@ -1,0 +1,82 @@
+import { createSilk } from "@/lib/silk"
+import waveform from "@/lib/waveform.json"
+
+export const DURATION = waveform.duration
+export const ENERGY = waveform.energy
+export const ENERGY_RATE = waveform.rate
+export const SILK = createSilk(ENERGY)
+
+/** Convertit une mesure de la maquette (px) en taille à l'échelle de la fenêtre. */
+export const u = (px: number) => `calc(var(--u) * ${px})`
+
+/** Durée de la phrase d'accueil avant que le spectre ne se forme (ms), voir shop-splash dans globals.css. */
+export const SPLASH_HOLD = 750
+
+/** Le bouton noir du store : Discover the collection, play, Add to cart. */
+export const SHOP_BUTTON =
+  "h-[calc(var(--u)*54)] cursor-pointer rounded-full bg-black transition-colors hover:bg-shop-button-hover shadow-[0_24px_10px_rgb(0_0_0/0.01),0_13px_8px_rgb(0_0_0/0.05),0_6px_6px_rgb(0_0_0/0.09),0_1px_3px_rgb(0_0_0/0.1)] outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2"
+export const SHOP_BUTTON_LABEL = "text-[calc(var(--u)*15)] font-semibold tracking-[-0.02em] whitespace-nowrap text-white"
+
+/** Coordonnées du spectre dans la maquette. */
+export const WAVE = { left: 120, top: 231, width: 1200, height: 347, centerY: 408 }
+
+export type Product = {
+  id: string
+  name: string
+  image: string
+  /** Position horizontale de l'image dans la maquette (px). */
+  x: number
+  price: string
+  /** Absent pour les items sans taille. */
+  sizes?: string[]
+}
+
+const IMAGE_SIZE = 145
+
+export const PRODUCT_SIZE = IMAGE_SIZE
+
+/** Tous les items sont alignés sur la même ligne (px de la maquette). */
+export const PRODUCT_ROW_TOP = 605
+export const PRODUCT_LABEL_TOP = 154
+
+const CLOTHING_SIZES = ["S", "M", "L"]
+
+// Textes et prix provisoires, identiques pour tous les items en attendant les vrais.
+const PLACEHOLDER_PRICE = "€79,99"
+
+export const PRODUCT_DESCRIPTION = `A statement in elevated comfort. Crafted in Europe from heavyweight 500gsm organic cotton, offering a structured silhouette with a soft, brushed interior finish.
+Constructed using ring compact spun, long staple cotton, it delivers exceptional durability, smoothness, and long-lasting shape retention. Designed with a slightly dropped shoulder, refined ribbed trims, and a clean classic fit, it's fully made in Portugal — a balance of craftsmanship and everyday luxury.
+
+Due to high demand please allow 7 weeks for your order to arrive.`
+
+export const PRODUCTS: Product[] = [
+  { id: "polo", name: "GR-POLO", image: "/shop/polo.png", x: 156, price: PLACEHOLDER_PRICE, sizes: CLOTHING_SIZES },
+  { id: "longsleeve", name: "GR-LONGSLEEVE", image: "/shop/longsleeve.png", x: 396, price: PLACEHOLDER_PRICE, sizes: CLOTHING_SIZES },
+  { id: "keychain", name: "GR-KEYCHAIN", image: "/shop/keychain.png", x: 659, price: PLACEHOLDER_PRICE },
+  { id: "cap", name: "GR-CAP", image: "/shop/cap.png", x: 937, price: PLACEHOLDER_PRICE },
+  { id: "hoodie", name: "GR-HOODIE", image: "/shop/hoodie.png", x: 1184, price: PLACEHOLDER_PRICE, sizes: CLOTHING_SIZES },
+]
+
+/** Moment du son (de 0 à 1) où la tête de lecture atteint le centre d'un élément. */
+export const progressAt = (centerX: number) => (centerX - WAVE.left) / WAVE.width
+
+export const productProgress = (product: Product) => progressAt(product.x + IMAGE_SIZE / 2)
+
+/** Les pastilles qui écrivent GRADIUM au fil du son (centre en px). */
+export const LETTERS = [
+  { letter: "G", x: 200, y: 367 },
+  { letter: "R", x: 263, y: 428 },
+  { letter: "A", x: 294, y: 396 },
+  { letter: "D", x: 518, y: 438 },
+  { letter: "I", x: 755, y: 372 },
+  { letter: "U", x: 989, y: 432 },
+  { letter: "M", x: 1269, y: 386 },
+]
+
+export function formatTime(seconds: number) {
+  const minutes = Math.floor(seconds / 60)
+  const wholeSeconds = Math.floor(seconds % 60)
+  const hundredths = Math.floor((seconds % 1) * 100)
+  const pad = (value: number) => String(value).padStart(2, "0")
+  return `${pad(minutes)}:${pad(wholeSeconds)},${pad(hundredths)}`
+}

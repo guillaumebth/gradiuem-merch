@@ -5,6 +5,14 @@
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 @theme inline {
+    --color-shop-canvas: #f1f1f1;
+    --color-shop-idle: #a6a6a6;
+    --color-shop-button-hover: #2e2e2e;
+    --color-shop-chip: #e6e6e6;
+    --color-shop-chip-hover: #d9d9d9;
+    --color-shop-option: #efefef;
+    --color-shop-option-hover: #e2e2e2;
+    --color-shop-line: #dfdfdf;
     --font-heading: var(--font-sans);
     --font-sans: var(--font-sans);
     --color-sidebar-ring: var(--sidebar-ring);
@@ -125,5 +133,21 @@
     }
   html {
     @apply font-sans;
+    }
+}
+
+/* Unité du store : 1 px de la maquette Figma (1440 × 1024), mis à l'échelle de la fenêtre */
+:root {
+    --u: min(calc(100vw / 1440), calc(100svh / 1024));
+}
+
+/* La phrase d'accueil : 750 ms à l'écran, puis un fondu de 250 ms */
+@keyframes shop-splash {
+    0%, 75% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        visibility: hidden;
     }
 }
