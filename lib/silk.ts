@@ -29,13 +29,17 @@ const THREAD_COUNT = 26
 const PARTICLE_COUNT = 3600
 const LOOSE_PARTICLES = 0.1
 const ENVELOPE_SIZE = 400
-const SMOOTHING = 7
-const HEIGHT_BOOST = 1.5
-const MIN_HEIGHT = 0.12
+const SMOOTHING = 2
+const HEIGHT_BOOST = 1.7
+const MIN_HEIGHT = 0.06
 const MAX_AMPLITUDE = 0.44
 const AXIS_BEND = 0.05
 const RIPPLE = 0.015
 const WEAVE = 0.12
+/** Chaque fil suit le son avec un léger décalage : ils ne dessinent pas un contour commun. */
+const THREAD_SHIFT = 0.018
+const SHARPNESS = 1.1
+const SHIMMER = 0.3
 
 function createRandom(seed: number) {
   return () => {
@@ -52,7 +56,7 @@ function createEnvelope(energy: number[]) {
     const center = Math.round(u * (energy.length - 1))
     const window = energy.slice(Math.max(0, center - SMOOTHING), center + SMOOTHING + 1)
     const level = Math.min(1, (window.reduce((sum, value) => sum + value, 0) / window.length) * HEIGHT_BOOST)
-    return (MIN_HEIGHT + (1 - MIN_HEIGHT) * level) * Math.sin(u * Math.PI) ** 0.6
+    return (MIN_HEIGHT + (1 - MIN_HEIGHT) * level) * Math.sin(u * Math.PI) ** 1.1
   })
 }
 
@@ -81,10 +85,13 @@ export function createSilk(energy: number[]): Silk {
 
 /** Hauteur (de 0 à 1) d'un fil à une position donnée. */
 export function silkY(silk: Silk, x: number, layer: number, clock: number) {
-  const position = Math.min(1, Math.max(0, x)) * (silk.envelope.length - 1)
+  const shifted = Math.min(1, Math.max(0, x + layer * THREAD_SHIFT))
+  const position = shifted * (silk.envelope.length - 1)
   const before = silk.envelope[Math.floor(position)]
   const after = silk.envelope[Math.ceil(position)]
-  const height = before + (after - before) * (position - Math.floor(position))
+  const level = before + (after - before) * (position - Math.floor(position))
+  const shimmer = 1 + Math.sin(x * 70 + layer * 17) * SHIMMER
+  const height = level ** (1 + Math.abs(layer) * SHARPNESS) * shimmer
   const axis = 0.5 + Math.sin(x * Math.PI * 2.4 + 0.6) * AXIS_BEND
   const woven = layer + Math.sin(x * 6 + layer * 9 + clock * 0.4) * WEAVE
   const ripple = Math.sin(x * 14 + clock * 1.2 + layer * 5) * RIPPLE * Math.sin(x * Math.PI)

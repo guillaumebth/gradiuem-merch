@@ -19,7 +19,8 @@ import { silkY } from "@/lib/silk"
 
 const TIER_OPACITY = [0.35, 0.65, 1]
 const PLAYED_COLOR = "#000"
-const THREAD_OPACITY = 0.75
+/** Les fils s'effacent vers l'extérieur : du centre aux bords. */
+const THREAD_OPACITY = [0.85, 0.5, 0.22]
 const THREAD_WIDTH = 0.7
 const THREAD_STEP = 4
 const PLAYHEAD_REACH = 0.03
@@ -154,15 +155,16 @@ export function SilkField({ time, playing }: SilkFieldProps) {
         }
       }
 
-      const threads = new Path2D()
+      const threads = THREAD_OPACITY.map(() => new Path2D())
       const steps = Math.ceil(fieldWidth / (THREAD_STEP * scale))
       SILK.layers.forEach((layer, thread) => {
+        const path = threads[Math.min(THREAD_OPACITY.length - 1, Math.floor(Math.abs(layer) * THREAD_OPACITY.length))]
         for (let step = 0; step <= steps; step++) {
           const x = step / steps
           const px = margin + x * fieldWidth
           const py = topMargin + silkY(SILK, x, layer * opening, clock) * fieldHeight + kickAt(x, thread * 0.7 + x * 12).offset
-          if (step === 0) threads.moveTo(px, py)
-          else threads.lineTo(px, py)
+          if (step === 0) path.moveTo(px, py)
+          else path.lineTo(px, py)
         }
       })
 
@@ -213,7 +215,6 @@ export function SilkField({ time, playing }: SilkFieldProps) {
       context.clearRect(0, 0, width, height)
 
       context.lineWidth = THREAD_WIDTH * scale
-      context.globalAlpha = THREAD_OPACITY * opening
       for (const [color, left, right] of [
         [PLAYED_COLOR, 0, playheadX],
         [idleColor, playheadX, width],
@@ -223,7 +224,10 @@ export function SilkField({ time, playing }: SilkFieldProps) {
         context.rect(left, 0, right - left, height)
         context.clip()
         context.strokeStyle = color
-        context.stroke(threads)
+        threads.forEach((path, group) => {
+          context.globalAlpha = THREAD_OPACITY[group] * opening
+          context.stroke(path)
+        })
         context.restore()
       }
 
