@@ -44,6 +44,12 @@ export const products = {
     image: { src: "/store/bag.png", alt: "Sac à dos Gradium noir", left: 89, top: 42, width: 187, height: 253.564 },
     overlay: { src: "/store/logo-bag.svg", left: 128.77, top: 236.33, width: 95.615, height: 20.872 },
   },
+  jacket: {
+    id: "jacket",
+    name: "GR-Jacket",
+    price: "$150",
+    image: { src: "/store/jacket.png", alt: "Veste Gradium noire, G bleu dans le dos", left: 50, top: 42, width: 266.6, height: 255 },
+  },
 } satisfies Record<string, StoreProduct>
 
 export type StoreCard = {
@@ -59,8 +65,7 @@ export const cards: StoreCard[] = [
   { product: products.tee, background: "black", clip: { left: 21, top: 32, width: 325, height: 270 } },
   { product: products.cap, background: "white" },
   { product: products.bag, background: "grey" },
-  { product: products.cap, background: "grey" },
-  { product: products.bag, background: "white" },
+  { product: products.jacket, background: "grey" },
 ]
 
 export const intro = [
