@@ -3,6 +3,7 @@ import Image from "next/image"
 import { GaborFigure } from "@/components/store/gabor-figure"
 import { ProductCard } from "@/components/store/product-card"
 import { RedFigure } from "@/components/store/red-figure"
+import { SpiralVideo } from "@/components/store/spiral-video"
 import { Splash } from "@/components/store/splash"
 import { redFigures } from "@/lib/illustrations"
 import { cards, intro } from "@/lib/store"
@@ -54,11 +55,12 @@ export default function Page() {
             <GaborFigure />
           </div>
 
-          {/* Illustrations rouges posées librement (elles débordent de la colonne) : ordinateur seulement */}
+          {/* Illustrations rouges (dessin + vidéo) posées librement (elles débordent de la colonne) : ordinateur seulement */}
           <div className="max-md:hidden">
             {redFigures.map((figure) => (
               <RedFigure key={figure.id} figure={figure} originX={20} originY={0} />
             ))}
+            <SpiralVideo originX={20} originY={0} />
           </div>
         </section>
 
