@@ -28,8 +28,7 @@ export type Product = {
   x: number
   price: string
   description: string
-  /** Absent pour les items sans taille. */
-  sizes?: string[]
+  sizes: string[]
 }
 
 const IMAGE_SIZE = 145
@@ -41,12 +40,13 @@ export const PRODUCT_ROW_TOP = 565
 export const PRODUCT_LABEL_TOP = 154
 
 const CLOTHING_SIZES = ["S", "M", "L"]
+const ONE_SIZE = ["One size"]
 
 export const PRODUCTS: Product[] = [
   { id: "polo", name: "GR-POLO", image: "/shop/polo.png", x: 156, price: "€89", description: "A rugby polo for people who never stop talking. Black body, white collar, and a chest band that says the name out loud.\nBuilt for long calls, loud rooms, and zero awkward silences.", sizes: CLOTHING_SIZES },
   { id: "longsleeve", name: "GR-LONGSLEEVE", image: "/shop/longsleeve.png", x: 396, price: "€59", description: "Two layers, one voice. A white tee over black sleeves, with Gradium running down the arm.\nLow latency. Long sleeves.", sizes: CLOTHING_SIZES },
-  { id: "keychain", name: "GR-KEYCHAIN", image: "/shop/keychain.png", x: 659, price: "€15", description: "Your keys, now with a voice. The Gradium wordmark, ready to go everywhere you do.\nIt won't talk back. Yet." },
-  { id: "cap", name: "GR-CAP", image: "/shop/cap.png", x: 937, price: "€35", description: "A clean white cap with the wordmark up front. Nothing to add, nothing to repeat.\nSay it once. Wear it every day." },
+  { id: "keychain", name: "GR-KEYCHAIN", image: "/shop/keychain.png", x: 659, price: "€15", sizes: ONE_SIZE, description: "Your keys, now with a voice. The Gradium wordmark, ready to go everywhere you do.\nIt won't talk back. Yet." },
+  { id: "cap", name: "GR-CAP", image: "/shop/cap.png", x: 937, price: "€35", sizes: ONE_SIZE, description: "A clean white cap with the wordmark up front. Nothing to add, nothing to repeat.\nSay it once. Wear it every day." },
   { id: "hoodie", name: "GR-HOODIE", image: "/shop/hoodie.png", x: 1184, price: "€99", description: "Big on comfort, quiet on branding. A black hoodie with a small logo on the pocket.\nMade for late-night builds and first-take voices.", sizes: CLOTHING_SIZES },
 ]
 

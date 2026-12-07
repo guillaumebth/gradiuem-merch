@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { Geist_Mono, Inter } from "next/font/google"
+import { EB_Garamond, Geist_Mono, IBM_Plex_Mono, Inter } from "next/font/google"
 import { Toaster } from "sonner"
 
 import "./globals.css"
@@ -16,9 +16,22 @@ const fontMono = Geist_Mono({
   variable: "--font-mono",
 })
 
+// Polices des annotations du schéma de Gabor
+const fontPlexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-plex-mono-src",
+})
+
+const fontGaramond = EB_Garamond({
+  subsets: ["latin"],
+  style: "italic",
+  variable: "--font-garamond-src",
+})
+
 export const metadata: Metadata = {
   title: "Gradium Merch",
-  description: "Le merch Gradium, à découvrir au fil du son.",
+  description: "Le merch Gradium : vêtements et accessoires inspirés des planches scientifiques du son.",
 }
 
 export default function RootLayout({
@@ -30,7 +43,7 @@ export default function RootLayout({
     <html
       lang="fr"
       suppressHydrationWarning
-      className={cn("font-sans antialiased", fontSans.variable, fontMono.variable)}
+      className={cn("font-sans antialiased", fontSans.variable, fontMono.variable, fontPlexMono.variable, fontGaramond.variable)}
     >
       <body>
         <ThemeProvider>

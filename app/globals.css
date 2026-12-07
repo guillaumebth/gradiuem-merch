@@ -4,12 +4,50 @@
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
+/* ABC Favorit (Dinamo) : version d'essai installée sur l'ordinateur, jamais envoyée sur le serveur
+   (la licence d'essai l'interdit). Sans elle, le site retombe sur Inter. */
+@font-face {
+    font-family: "Favorit Store";
+    src: local("ABC Favorit Unlicensed Trial Regular"), local("ABCFavoritUnlicensedTrial-Regular"),
+        local("ABC Favorit Regular"), local("ABCFavorit-Regular");
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Favorit Store";
+    src: local("ABC Favorit Unlicensed Trial Regular Italic"), local("ABCFavoritUnlicensedTrial-RegularItalic"),
+        local("ABC Favorit Regular Italic"), local("ABCFavorit-RegularItalic");
+    font-weight: 400;
+    font-style: italic;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Favorit Lining Store";
+    src: local("ABC Favorit Lining Unlicensed Trial Regular"), local("ABCFavoritLiningUnlicensedTrial-Regular"),
+        local("ABC Favorit Lining Regular"), local("ABCFavoritLining-Regular");
+    font-weight: 400;
+    font-display: swap;
+}
+
 @theme inline {
+    /* Boutique (maquette « gradium-intern ») */
+    --color-store-canvas: #f2f2f2;
+    --color-store-card-grey: #e7e7e7;
+    --color-store-tag-dark: #212121;
+    --color-store-tag-light: #e8e8e8;
+    --color-store-ink: #0037ff;
+    --font-favorit: "Favorit Store", var(--font-sans), sans-serif;
+    --font-favorit-lining: "Favorit Lining Store", "Favorit Store", var(--font-sans), sans-serif;
+    --font-plex-mono: var(--font-plex-mono-src), ui-monospace, monospace;
+    --font-garamond: var(--font-garamond-src), serif;
     --color-shop-canvas: #f1f1f1;
     --color-shop-idle: #a6a6a6;
     --color-shop-button-hover: #2e2e2e;
     --color-shop-hint-from: #d8d8d8;
     --color-shop-hint-to: #b6b6b6;
+    --color-shop-panel: rgb(153 153 153 / 0.6);
     --color-shop-chip: #e6e6e6;
     --color-shop-chip-hover: #d9d9d9;
     --color-shop-option: #efefef;

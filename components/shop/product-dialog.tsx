@@ -28,7 +28,7 @@ export function ProductDialog({ product, open, onOpenChange, onAdd }: ProductDia
       <DialogPortal>
         <DialogOverlay className="bg-shop-canvas/50 duration-200 supports-backdrop-filter:backdrop-blur-sm" />
         <DialogPrimitive.Content
-          className="fixed left-1/2 z-50 -translate-x-1/2 rounded-[calc(var(--u)*20)] bg-white/60 font-sans text-black outline-none backdrop-blur-xl duration-200 data-closed:animate-out data-closed:fade-out-0 data-closed:slide-out-to-bottom-4 data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-bottom-4"
+          className="fixed left-1/2 z-50 -translate-x-1/2 rounded-[calc(var(--u)*20)] bg-shop-panel font-sans text-black outline-none backdrop-blur-xl duration-200 data-closed:animate-out data-closed:fade-out-0 data-closed:slide-out-to-bottom-4 data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-bottom-4"
           style={{ bottom: u(PANEL_BOTTOM), width: u(PANEL_WIDTH), height: u(PANEL_HEIGHT) }}
         >
           {product && <ProductDetails key={product.id} product={product} onAdd={onAdd} />}
@@ -39,7 +39,7 @@ export function ProductDialog({ product, open, onOpenChange, onAdd }: ProductDia
 }
 
 function ProductDetails({ product, onAdd }: { product: Product; onAdd: () => void }) {
-  const [size, setSize] = useState(product.sizes?.[0])
+  const [size, setSize] = useState(product.sizes[0])
   const sizePill = "flex items-center justify-center rounded-full text-[calc(var(--u)*12)] font-bold tracking-[-0.02em] uppercase outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2"
 
   return (
@@ -74,22 +74,20 @@ function ProductDetails({ product, onAdd }: { product: Product; onAdd: () => voi
 
       <div className="absolute inset-x-0 h-px bg-shop-line" style={{ top: u(FOOTER_TOP) }} />
 
-      {product.sizes && (
-        <div role="group" aria-label="Taille" className="absolute flex" style={{ left: u(42), top: u(644), gap: u(10) }}>
-          {product.sizes.map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={option === size}
-              onClick={() => setSize(option)}
-              className={cn(sizePill, "cursor-pointer", "transition-colors", option === size ? "bg-black text-white hover:bg-shop-button-hover" : "bg-shop-option text-black hover:bg-shop-option-hover")}
-              style={{ height: u(CONTROL_HEIGHT), paddingInline: u(24) }}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
-      )}
+      <div role="group" aria-label="Taille" className="absolute flex" style={{ left: u(42), top: u(644), gap: u(10) }}>
+        {product.sizes.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={option === size}
+            onClick={() => setSize(option)}
+            className={cn(sizePill, "cursor-pointer", "transition-colors", option === size ? "bg-black text-white hover:bg-shop-button-hover" : "bg-shop-option text-black hover:bg-shop-option-hover")}
+            style={{ height: u(CONTROL_HEIGHT), paddingInline: u(24) }}
+          >
+            {option}
+          </button>
+        ))}
+      </div>
 
       <button
         type="button"
