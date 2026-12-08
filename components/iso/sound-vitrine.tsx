@@ -92,16 +92,23 @@ function Wave() {
   })
   const [material] = useState(() => {
     const m = new THREE.MeshPhysicalMaterial({
-      // verre rouge (le rouge des illustrations) : laqué, très lisse, un peu translucide.
-      // (pas de « transmission » : elle coûte une passe de rendu et délave le rouge)
-      color: "#e8101a",
-      roughness: 0.1,
+      // verre teinté rouge, dans la masse : la lumière le traverse et rougit avec l'épaisseur
+      // (rose pâle sur les bords fins, rouge profond au cœur), reflets nets en surface
+      color: "#ffe6e8",
+      roughness: 0.07,
       metalness: 0,
+      transmission: 1,
+      thickness: 0.32,
+      ior: 1.5,
+      attenuationColor: new THREE.Color("#e8101a"),
+      attenuationDistance: 0.055,
+      // une lueur rouge très légère dans la masse, comme du verre éclairé par la barre LED
+      emissive: new THREE.Color("#ff1a24"),
+      emissiveIntensity: 0.12,
+      specularIntensity: 1,
       clearcoat: 1,
-      clearcoatRoughness: 0.03,
-      transparent: true,
-      opacity: 0.86,
-      envMapIntensity: 0.8,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 1.3,
     })
     m.onBeforeCompile = (shader) => {
       uniforms.current.uEnergy.value ??= energyTexture()
@@ -122,14 +129,6 @@ function Wave() {
         .replace("#include <begin_vertex>", "vec3 transformed = P;")
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying float vSlice;")
-        .replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>
-          // lignes gravées, une tous les huit « disques » : de larges bandes rouges bien lisibles
-          float line = abs(fract(vSlice * 0.125) - 0.5);
-          float w = fwidth(vSlice * 0.125);
-          diffuseColor.rgb = mix(vec3(0.05), diffuseColor.rgb, smoothstep(0.0, w * 1.5, line - 0.05));`,
-        )
     }
     return m
   })
