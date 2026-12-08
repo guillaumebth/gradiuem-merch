@@ -7,15 +7,17 @@
 // - mur de gauche : cloison en verre dépoli rétroéclairée sur ossature alu, logo ;
 // - ossature au plafond avec projecteurs ; table et socles en alu (vides pour l'instant).
 
-import { RoundedBox, useTexture } from "@react-three/drei"
-import { useFrame, useThree } from "@react-three/fiber"
+import { RoundedBox } from "@react-three/drei"
+import { useFrame, useLoader, useThree } from "@react-three/fiber"
 import { useEffect, useRef, useState } from "react"
 import * as THREE from "three"
+import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js"
 
 import { CAP_H, CASE_H, FEATURE, PLINTHS, RACK, STAGE, TABLE } from "@/lib/iso"
 
 import { blurShapesMaterial } from "./blur-shapes"
 import { LabPosters } from "./lab-posters"
+import { ReflectiveFloor } from "./reflective-floor"
 import { SoundVitrine } from "./sound-vitrine"
 import { brushed, pedestalLabel, perforated, tableGlow } from "./iso-textures"
 import { noiseMaterial } from "./noise-material"
@@ -78,6 +80,59 @@ function Bar({ from, to, size = 0.04, mat }: { from: [number, number, number]; t
   )
 }
 
+// Profilé de stand en alu extrudé (type 45×45) : un carré aux angles adoucis, une rainure en T
+// au milieu de chaque face. Les rainures font des filets d'ombre nets sur toute la hauteur.
+function slotProfile(size: number) {
+  const s = size / 2
+  const r = 0.003 // rayon des angles
+  const slot = 0.009 // ouverture de la rainure
+  const deep = 0.006 // profondeur
+  const shape = new THREE.Shape()
+  // on part du coin bas-gauche et on fait le tour, en creusant une rainure au milieu de chaque côté
+  const side = (ax: number, ay: number, bx: number, by: number, nx: number, ny: number) => {
+    const mx = (ax + bx) / 2
+    const my = (ay + by) / 2
+    const tx = (bx - ax) / (size - 2 * r)
+    const ty = (by - ay) / (size - 2 * r)
+    shape.lineTo(mx - tx * slot / 2, my - ty * slot / 2)
+    shape.lineTo(mx - tx * slot / 2 - nx * deep, my - ty * slot / 2 - ny * deep)
+    shape.lineTo(mx + tx * slot / 2 - nx * deep, my + ty * slot / 2 - ny * deep)
+    shape.lineTo(mx + tx * slot / 2, my + ty * slot / 2)
+    shape.lineTo(bx, by)
+  }
+  shape.moveTo(-s + r, -s)
+  side(-s + r, -s, s - r, -s, 0, -1)
+  shape.quadraticCurveTo(s, -s, s, -s + r)
+  side(s, -s + r, s, s - r, 1, 0)
+  shape.quadraticCurveTo(s, s, s - r, s)
+  side(s - r, s, -s + r, s, 0, 1)
+  shape.quadraticCurveTo(-s, s, -s, s - r)
+  side(-s, s - r, -s, -s + r, -1, 0)
+  shape.quadraticCurveTo(-s, -s, -s + r, -s)
+  return shape
+}
+
+function SlotPost({ x, z, height, m, size = 0.045 }: { x: number; z: number; height: number; m: Mats; size?: number }) {
+  const [geometry] = useState(() => {
+    const g = new THREE.ExtrudeGeometry(slotProfile(size), { depth: height, bevelEnabled: false, curveSegments: 3 })
+    g.rotateX(-Math.PI / 2) // extrudé vers le haut
+    return g
+  })
+  return (
+    <group position={[x, 0, z]}>
+      <mesh castShadow receiveShadow geometry={geometry} material={m.alu} />
+      {/* fond des rainures, plus sombre */}
+      {[0, 1, 2, 3].map((i) => (
+        <group key={i} rotation={[0, (i * Math.PI) / 2, 0]} position={[0, height / 2, 0]}>
+          <mesh position={[0, 0, size / 2 - 0.0058]} material={m.lampDark}>
+            <boxGeometry args={[0.0086, height - 0.002, 0.0004]} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
 function Stage({ m }: { m: Mats }) {
   return (
     <group>
@@ -85,11 +140,8 @@ function Stage({ m }: { m: Mats }) {
       <mesh receiveShadow position={[0, -SLAB / 2, 0]} material={m.paint}>
         <boxGeometry args={[X * 2, SLAB, Z * 2]} />
       </mesh>
-      {/* sol en résine gris clair, satiné : il reflète doucement le studio (sans second rendu de la scène) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]} receiveShadow>
-        <planeGeometry args={[X * 2, Z * 2]} />
-        <meshStandardMaterial color="#dfe2e6" roughness={0.32} metalness={0.1} envMapIntensity={0.9} />
-      </mesh>
+      {/* sol en résine gris clair, satiné : il reflète vraiment la pièce, de façon diffuse */}
+      <ReflectiveFloor width={X * 2} depth={Z * 2} />
       {/* filet LED sur la tranche, côtés visibles */}
       <mesh position={[X + 0.001, -SLAB / 2, 0]} material={m.led}>
         <boxGeometry args={[0.002, 0.006, Z * 2]} />
@@ -127,12 +179,39 @@ function BackWall({ m }: { m: Mats }) {
   )
 }
 
+// Logo Gradium en volume : les tracés du SVG extrudés (les lettres ont une vraie tranche qui
+// accroche la lumière et porte une ombre sur le verre)
+const LOGO_W = 139 // taille du SVG (viewBox)
+const LOGO_H = 30.49
+
+function LogoLetters({ width, depth }: { width: number; depth: number }) {
+  const svg = useLoader(SVGLoader, "/store/logo.svg")
+  const k = width / LOGO_W
+  const [geometry] = useState(() => {
+    const shapes = svg.paths.flatMap((p) => SVGLoader.createShapes(p))
+    const g = new THREE.ExtrudeGeometry(shapes, {
+      depth: depth / k,
+      bevelEnabled: true,
+      bevelThickness: 0.15,
+      bevelSize: 0.12,
+      bevelSegments: 2,
+      curveSegments: 10,
+    })
+    g.translate(-LOGO_W / 2, -LOGO_H / 2, 0)
+    g.computeVertexNormals()
+    return g
+  })
+  // face avant laquée noire, tranche en alu anodisé graphite : l'épaisseur se lit
+  const [material] = useState(() => [
+    new THREE.MeshStandardMaterial({ color: "#0c0d0f", roughness: 0.34, metalness: 0.2, envMapIntensity: 1.2 }),
+    new THREE.MeshStandardMaterial({ color: "#8a9098", roughness: 0.3, metalness: 0.8, envMapIntensity: 1.4 }),
+  ])
+  // le SVG a l'axe y vers le bas : on le retourne
+  return <mesh castShadow geometry={geometry} material={material} scale={[k, -k, k]} />
+}
+
 // Mur de gauche : cloison en verre dépoli rétroéclairée, ossature alu, logo
 function GlassWall({ m }: { m: Mats }) {
-  const logo = useTexture("/store/logo.svg", (t) => {
-    t.colorSpace = THREE.SRGBColorSpace
-    t.anisotropy = 8
-  })
   const bays = 4
   const span = Z * 2 - T
   const step = span / bays
@@ -170,11 +249,10 @@ function GlassWall({ m }: { m: Mats }) {
       ))}
       {/* planches de labo épinglées devant le verre, devant les traverses */}
       <LabPosters x={gx + 0.016} />
-      {/* logo collé sur le verre */}
-      <mesh position={[gx + 0.008, 2.42, 0.3]} rotation={[0, Math.PI / 2, 0]}>
-        <planeGeometry args={[0.8, 0.8 * (30.49 / 139)]} />
-        <meshBasicMaterial map={logo} transparent toneMapped={false} />
-      </mesh>
+      {/* logo en lettres découpées, posées sur le verre (laque noire satinée, 1,5 cm d'épaisseur) */}
+      <group position={[gx + 0.0045, 2.42, 0.3]} rotation={[0, Math.PI / 2, 0]}>
+        <LogoLetters width={0.8} depth={0.015} />
+      </group>
     </group>
   )
 }
@@ -218,7 +296,7 @@ function Lightbox({
       {/* montant : s'arrête sous le rail d'éclairage, avec un embout */}
       {post !== undefined && (
         <>
-          <Bar from={[post, 0, z - d / 2 - 0.03]} to={[post, H - 0.075, z - d / 2 - 0.03]} size={0.045} mat={m.alu} />
+          <SlotPost x={post} z={z - d / 2 - 0.03} height={H - 0.075} m={m} />
           <mesh position={[post, H - 0.072, z - d / 2 - 0.03]} material={m.lampDark}>
             <boxGeometry args={[0.047, 0.006, 0.047]} />
           </mesh>

@@ -14,15 +14,19 @@ import { SIZES, type IsoItem } from "@/lib/iso"
 export const GLASS_DARK =
   "bg-black/55 backdrop-blur-2xl backdrop-saturate-150 ring-1 ring-white/15 shadow-[inset_0_1px_0_rgb(255_255_255/0.22),inset_0_-1px_0_rgb(255_255_255/0.05),0_30px_80px_rgb(0_0_0/0.35)]"
 
-export function ProductSheet({ item, onClose }: { item: IsoItem | null; onClose: () => void }) {
+export function ProductSheet({ open, item, onClose }: { open: boolean; item: IsoItem | null; onClose: () => void }) {
+  // on garde le dernier article affiché pendant l'animation de fermeture (sinon la fenêtre se vide
+  // d'un coup et c'est un cadre vide qui disparaît)
+  const [shown, setShown] = useState(item)
+  if (item && item !== shown) setShown(item)
   return (
-    <Dialog open={!!item} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={open && !!shown} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         showCloseButton={false}
         className={`max-w-[min(920px,calc(100vw-2rem))] gap-0 overflow-hidden rounded-[32px] p-2 text-white sm:max-w-[min(920px,calc(100vw-2rem))] ${GLASS_DARK}`}
       >
         {/* key : la galerie repart de la première photo à chaque ouverture */}
-        {item && <Sheet key={item.product.id} item={item} />}
+        {shown && <Sheet key={shown.product.id} item={shown} />}
       </DialogContent>
     </Dialog>
   )

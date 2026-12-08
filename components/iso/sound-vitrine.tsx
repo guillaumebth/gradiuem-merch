@@ -125,10 +125,10 @@ function Wave() {
         .replace(
           "#include <color_fragment>",
           `#include <color_fragment>
-          // fines lignes gravées, une tous les quatre « disques »
-          float line = abs(fract(vSlice * 0.25) - 0.5);
-          float w = fwidth(vSlice * 0.25);
-          diffuseColor.rgb = mix(vec3(0.05), diffuseColor.rgb, smoothstep(0.0, w * 1.5, line - 0.035));`,
+          // lignes gravées, une tous les huit « disques » : de larges bandes rouges bien lisibles
+          float line = abs(fract(vSlice * 0.125) - 0.5);
+          float w = fwidth(vSlice * 0.125);
+          diffuseColor.rgb = mix(vec3(0.05), diffuseColor.rgb, smoothstep(0.0, w * 1.5, line - 0.05));`,
         )
     }
     return m
@@ -168,7 +168,7 @@ function Wave() {
 const CW = 0.82 // largeur, hauteur, profondeur du caisson
 const CH = 0.4
 const CD = 0.3
-const WAVE_SCALE = 0.62 // l'onde, réduite pour tenir dans le caisson
+const WAVE_SCALE = 0.76 // l'onde, à la taille du caisson
 
 export function SoundVitrine({ position }: { position: [number, number, number] }) {
   const [glass] = useState(

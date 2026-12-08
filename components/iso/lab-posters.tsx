@@ -41,6 +41,11 @@ type Phase = "pinned" | "swing" | "fall" | "slide" | "down"
 
 // Repère local de la cloison : x le long du mur (−x = vers la gauche de l'écran), y vers le haut,
 // z vers la pièce. Origine au centre de la planche ; le sol (y = 0 dans la scène) est à −p.y.
+// le curseur de la page (hors du rendu React)
+function setCursor(c: string) {
+  document.body.style.cursor = c
+}
+
 function Poster({ p, map, index }: { p: PosterDef; map: THREE.Texture; index: number }) {
   const w = p.w * 1.15
   const h = w * p.ratio
@@ -51,6 +56,10 @@ function Poster({ p, map, index }: { p: PosterDef; map: THREE.Texture; index: nu
     const art = new THREE.MeshBasicMaterial({ map, color: new THREE.Color(0.97, 0.97, 0.97) })
     return [paper, paper, paper, paper, art, paper]
   })
+  // survol : la feuille se décolle un peu du mur, le bas d'abord (on va la saisir)
+  const hover = useRef(false)
+  const lift = useRef(0)
+
   const move = useRef<THREE.Group>(null)
   const flip = useRef<THREE.Group>(null)
   const roll = useRef<THREE.Group>(null)
@@ -78,12 +87,23 @@ function Poster({ p, map, index }: { p: PosterDef; map: THREE.Texture; index: nu
     s.current.phase = "swing"
     s.current.t = 0
     s.current.omega = 0.6 // la pince qui saute donne une petite impulsion
-    document.body.style.cursor = ""
+    s.current.phi = -lift.current * 0.09 // repart de la feuille soulevée, sans à-coup
+    s.current.pos.z = lift.current * 0.012
+    hover.current = false
+    setCursor("")
   }
 
   useFrame((_, delta) => {
     const st = s.current
-    if (st.phase === "pinned" || st.phase === "down") return
+    if (st.phase === "pinned") {
+      const goal = hover.current ? 1 : 0
+      if (Math.abs(lift.current - goal) < 0.001) return
+      lift.current = THREE.MathUtils.damp(lift.current, goal, 12, delta)
+      if (move.current) move.current.position.z = lift.current * 0.012
+      if (flip.current) flip.current.rotation.x = -lift.current * 0.09
+      return
+    }
+    if (st.phase === "down") return
     const dt = Math.min(delta, 1 / 30)
     st.t += dt
 
@@ -94,7 +114,7 @@ function Poster({ p, map, index }: { p: PosterDef; map: THREE.Texture; index: nu
       st.omega += ((-G * c.x) / k2 - 1.4 * st.omega) * dt
       st.theta += st.omega * dt
       const r = new THREE.Vector2(-pivot.x, -pivot.y).rotateAround(ORIGIN, st.theta - tilt)
-      st.pos.set(pivot.x + r.x, pivot.y + r.y, 0)
+      st.pos.set(pivot.x + r.x, pivot.y + r.y, st.pos.z * Math.exp(-6 * dt))
       // la pince de droite lâche à son tour au bout d'un moment
       if (st.t > 0.75 + (index % 3) * 0.18) {
         st.vel.set(-st.omega * r.y, st.omega * r.x, 0)
@@ -151,9 +171,14 @@ function Poster({ p, map, index }: { p: PosterDef; map: THREE.Texture; index: nu
             onClick={fall}
             onPointerOver={(e) => {
               e.stopPropagation()
-              if (s.current.phase === "pinned") document.body.style.cursor = "pointer"
+              if (s.current.phase !== "pinned") return
+              hover.current = true
+              setCursor("pointer")
             }}
-            onPointerOut={() => (document.body.style.cursor = "")}
+            onPointerOut={() => {
+              hover.current = false
+              setCursor("")
+            }}
           >
             {/* une seule feuille un peu épaisse, l'illustration sur sa face avant (matériau n° 4 = +z) :
                 pas de deuxième plan collé dessus, donc plus de scintillement quand elle tourne */}

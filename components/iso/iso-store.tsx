@@ -216,13 +216,18 @@ export function IsoStore() {
 
   const item = items.find((i) => i.product.id === selected) ?? null
   // Clic : la fiche s'ouvre tout de suite, la caméra ne bouge pas
+  // le survol est remis à zéro : la modale recouvre la scène, le tee ne reçoit jamais la sortie
+  // de la souris, et il resterait grossi (avec le curseur main) à la fermeture
   const select = (id: string) => {
     setSelected(id)
     setSheetOpen(true)
+    setHovered(null)
+    document.body.style.cursor = ""
   }
   const close = () => {
     setSheetOpen(false)
     setSelected(null)
+    setHovered(null)
   }
 
   return (
@@ -289,7 +294,7 @@ export function IsoStore() {
         className="pointer-events-none fixed bottom-[21.5%] left-[16px] z-20"
       />
       <SoundToggle />
-      <ProductSheet item={sheetOpen ? item : null} onClose={close} />
+      <ProductSheet open={sheetOpen} item={item} onClose={close} />
       <Loader done={ready} />
     </main>
   )
