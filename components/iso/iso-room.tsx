@@ -301,6 +301,10 @@ function screenMaterial(tint: string, aspect: number, feed?: Feed) {
   void video.play().catch(() => {})
   const texture = new THREE.VideoTexture(video)
   texture.colorSpace = THREE.SRGBColorSpace
+  // la vidéo (1920 px) est très réduite sur l'écran : sans mipmaps, ses traits fins scintillent
+  texture.generateMipmaps = true
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.anisotropy = 4
   const u = material.uniforms
   u.uVideo.value = texture
   u.uVideoAspect.value = feed.aspect
@@ -346,6 +350,8 @@ function Lightbox({
     phase.current += Math.min(delta, 0.1) * (1 + level * 5)
     mat.uniforms.uTime.value = phase.current
     mat.uniforms.uLevel.value = level
+    // tant que la vidéo n'a pas d'image, l'écran reste blanc (pas d'aplat de couleur au chargement)
+    if (player.current) mat.uniforms.uReady.value = player.current.readyState >= 2 ? 1 : 0
     const goal = 1 + level * 0.9
     if (player.current && Math.abs(goal - rate.current) > 0.08) {
       rate.current = goal
@@ -504,6 +510,13 @@ function FeatureWall({ m }: { m: Mats }) {
 
 // Câble d'alimentation : sort du bas d'un caisson, pend, touche le sol et traîne un peu,
 // jusqu'à un bloc d'alimentation posé par terre, d'où repart un câble plus court vers le mur
+// La courbe lissée peut plonger un peu sous le sol dans les virages serrés (au pied des murs) :
+// on la ré-échantillonne en gardant chaque point au-dessus du sol (rayon du câble + 0,5 mm)
+function aboveFloor(curve: THREE.Curve<THREE.Vector3>, r: number) {
+  const pts = curve.getSpacedPoints(160).map((p) => p.setY(Math.max(p.y, r + 0.0005)))
+  return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.2)
+}
+
 // Prise murale basse (mur du fond) : plaque blanche, fiche noire enfoncée, le câble y remonte du sol
 const SOCKET_Y = 0.11
 function WallSocket({ m, x }: { m: Mats; x: number }) {
@@ -559,7 +572,7 @@ function Cable({
   const yaw = Math.atan2(-dir.z, dir.x)
   const [geometry] = useState(() => {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, "centripetal")
-    return new THREE.TubeGeometry(curve, 96, 0.0042, 8, false)
+    return new THREE.TubeGeometry(aboveFloor(curve, 0.0042), 96, 0.0042, 8, false)
   })
   const [outGeometry] = useState(() => {
     if (!out) return null
@@ -572,7 +585,7 @@ function Cable({
       pts.push(new THREE.Vector3(last.x, 0.03, BACK + 0.028), new THREE.Vector3(last.x, SOCKET_Y - 0.03, BACK + 0.024))
     }
     const curve = new THREE.CatmullRomCurve3([start, ...pts], false, "centripetal")
-    return new THREE.TubeGeometry(curve, 64, 0.0038, 8, false)
+    return new THREE.TubeGeometry(aboveFloor(curve, 0.0038), 64, 0.0038, 8, false)
   })
   return (
     <group>

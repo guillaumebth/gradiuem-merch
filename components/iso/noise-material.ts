@@ -24,6 +24,7 @@ uniform sampler2D uVideo;
 uniform float uVideoAspect;
 uniform float uZoom;
 uniform float uBg; // gris du fond de la vidéo, ramené au blanc
+uniform float uReady; // 1 dès que la vidéo a une image
 uniform float uTintMix; // 0 = couleurs de la vidéo, 1 = poussées vers la teinte du caisson
 varying vec2 vUv;
 
@@ -45,7 +46,7 @@ void main() {
     else uv.y *= uVideoAspect / aspect;
     uv = uv / uZoom + 0.5;
     // les traits sont fins : on garde le plus foncé de 5 lectures voisines (ils s'épaississent un peu)
-    vec2 o = vec2(1.6 / 1920.0, 1.6 / 1080.0) * 1.0;
+    vec2 o = vec2(1.0 / 1920.0, 1.0 / 1080.0) * 2.2 / uZoom;
     vec3 v = texture2D(uVideo, uv).rgb;
     v = min(v, texture2D(uVideo, uv + vec2(o.x, 0.0)).rgb);
     v = min(v, texture2D(uVideo, uv - vec2(o.x, 0.0)).rgb);
@@ -58,7 +59,7 @@ void main() {
     // teinte des traits : leur couleur, poussée vers la teinte du caisson et bien saturée
     vec3 inkCol = mix(c, uTint, 0.5) * (1.05 + uLevel * 0.6);
     inkCol = mix(c * (1.05 + uLevel * 0.6), inkCol, uTintMix);
-    col = mix(paper, inkCol, smoothstep(0.02, 0.35, ink));
+    col = mix(paper, inkCol, smoothstep(0.02, 0.35, ink) * uReady);
   } else {
     // planche de Lissajous : x = sin(3t + φ), y = sin(2t), dans un cadre carré centré
     vec2 p = (vUv - 0.5) * vec2(aspect, 1.0) / 0.8; // le cadre fait 80 % de la hauteur
@@ -108,6 +109,7 @@ export function noiseMaterial(tint: string, aspect: number, mode: 0 | 1) {
       uZoom: { value: 1 },
       uBg: { value: 0.92 },
       uTintMix: { value: 1 },
+      uReady: { value: 0 },
     },
     toneMapped: false,
   })
