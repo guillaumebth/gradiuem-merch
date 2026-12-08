@@ -205,14 +205,12 @@ export function IsoStore() {
     return () => clearTimeout(t)
   }, [active, progress])
 
-  // Clic : la caméra se rapproche d'abord, la fiche s'ouvre juste après
-  useEffect(() => {
-    if (!selected) return
-    const t = setTimeout(() => setSheetOpen(true), 450)
-    return () => clearTimeout(t)
-  }, [selected])
-
   const item = items.find((i) => i.product.id === selected) ?? null
+  // Clic : la fiche s'ouvre tout de suite, la caméra ne bouge pas
+  const select = (id: string) => {
+    setSelected(id)
+    setSheetOpen(true)
+  }
   const close = () => {
     setSheetOpen(false)
     setSelected(null)
@@ -242,11 +240,11 @@ export function IsoStore() {
               item={it}
               hovered={hovered === it.product.id && !selected}
               onHover={setHovered}
-              onSelect={setSelected}
+              onSelect={select}
             />
           ))}
         </Suspense>
-        <IsoCamera focus={item?.center ?? null} ready={ready} />
+        <IsoCamera focus={null} ready={ready} />
         <EffectComposer enableNormalPass={false}>
           <N8AO aoRadius={0.25} distanceFalloff={0.6} intensity={2.5} quality="medium" halfRes />
           <Bloom luminanceThreshold={1.1} luminanceSmoothing={0.2} intensity={0.5} mipmapBlur radius={0.6} />

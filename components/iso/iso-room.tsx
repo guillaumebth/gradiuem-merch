@@ -12,13 +12,14 @@ import { useFrame } from "@react-three/fiber"
 import { useRef, useState } from "react"
 import * as THREE from "three"
 
-import { FEATURE, PLINTHS, RACK, STAGE, TABLE, VITRINE } from "@/lib/iso"
+import { CAP_H, CASE_H, FEATURE, PLINTHS, RACK, STAGE, TABLE } from "@/lib/iso"
 
 import { blurShapesMaterial } from "./blur-shapes"
 import { LabPosters } from "./lab-posters"
 import { SoundVitrine } from "./sound-vitrine"
-import { tableGlow } from "./iso-textures"
+import { pedestalLabel, perforated, tableGlow } from "./iso-textures"
 import { noiseMaterial } from "./noise-material"
+import { soundLevel } from "./iso-sound"
 
 const { x: X, z: Z, wall: H, thick: T } = STAGE
 const BACK = -Z + T // face intérieure du mur du fond
@@ -53,6 +54,10 @@ function makeMaterials() {
     snoot: new THREE.MeshStandardMaterial({ color: "#0d0e10", roughness: 0.7, side: THREE.DoubleSide }),
     brick: new THREE.MeshStandardMaterial({ color: "#26282c", metalness: 0.1, roughness: 0.62, envMapIntensity: 0.8 }),
     label: new THREE.MeshStandardMaterial({ color: "#3a3d42", roughness: 0.4 }),
+    // socles-vitrines : laque blanche mate, plexi
+    pedestal: new THREE.MeshStandardMaterial({ color: "#eef0f3", roughness: 0.6, metalness: 0, envMapIntensity: 1 }),
+    plexi: new THREE.MeshStandardMaterial({ color: "#f4f8fb", transparent: true, opacity: 0.16, roughness: 0.04, envMapIntensity: 1.6, depthWrite: false }),
+    plexiEdge: new THREE.MeshStandardMaterial({ color: "#cfd8d8", transparent: true, opacity: 0.85, roughness: 0.1, envMapIntensity: 1.4 }),
     cable: new THREE.MeshStandardMaterial({ color: "#1c1e21", roughness: 0.55, metalness: 0 }),
   }
 }
@@ -192,10 +197,15 @@ function Lightbox({
 }) {
   const [screen] = useState(() => noiseMaterial(tint, seed, size[0] / size[1], mode))
   const face = useRef<THREE.Mesh>(null)
-  // le bruit coule : on avance le temps du shader à chaque image
-  useFrame(({ clock }) => {
+  // le bruit coule ; quand le son joue, il accélère et s'intensifie avec le volume
+  const phase = useRef(seed)
+  useFrame((_, delta) => {
     const mat = face.current?.material
-    if (mat instanceof THREE.ShaderMaterial) mat.uniforms.uTime.value = clock.elapsedTime
+    if (!(mat instanceof THREE.ShaderMaterial)) return
+    const level = soundLevel()
+    phase.current += Math.min(delta, 0.1) * (1 + level * 5)
+    mat.uniforms.uTime.value = phase.current
+    mat.uniforms.uLevel.value = level
   })
   const [w, h] = size
   const d = 0.08
@@ -235,31 +245,68 @@ function Lightbox({
   )
 }
 
-// L'avancée du mur derrière le portant : un volume en alu satiné qui sort de 14 cm, posé sur un
-// socle en retrait (joint d'ombre + filet LED au sol, il a l'air de flotter), arête haute en alu.
-// Le tube LED vertical, juste à droite, souligne son côté
+// L'avancée du mur derrière le portant : une armature en tubes d'alu carrés, tenue au mur par
+// des entretoises, qui porte une tôle d'alu perforée (trous en quinconce). On voit le mur à travers
+// les trous, éclairé par un filet LED caché dans le haut de l'armature.
+const PITCH = 0.06 // pas des perforations
+
 function FeatureWall({ m }: { m: Mats }) {
-  const { x0, x1, depth, h } = FEATURE
+  const { x0, x1, h } = FEATURE
   const w = x1 - x0
   const cx = (x0 + x1) / 2
-  const kick = 0.06 // socle en retrait
+  const tube = 0.035
+  const zf = FRONT - tube / 2 // plan de l'armature
+  const inner = w - tube * 2
+  const innerH = h - tube * 2
+  const [sheet] = useState(() => {
+    const alpha = perforated()
+    alpha.repeat.set(inner / PITCH, innerH / PITCH)
+    return new THREE.MeshStandardMaterial({
+      color: "#dde1e6",
+      metalness: 0.85,
+      roughness: 0.32,
+      envMapIntensity: 1.4,
+      alphaMap: alpha,
+      alphaTest: 0.5,
+      alphaToCoverage: true, // bords des trous lissés, pas de scintillement
+      side: THREE.DoubleSide,
+    })
+  })
   return (
     <group>
-      <mesh castShadow receiveShadow position={[cx, kick + (h - kick) / 2, BACK + depth / 2]} material={m.panel}>
-        <boxGeometry args={[w, h - kick, depth]} />
+      {/* montants et traverses */}
+      {[x0 + tube / 2, x1 - tube / 2].map((x) => (
+        <Bar key={x} from={[x, 0, zf]} to={[x, h, zf]} size={tube} mat={m.alu} />
+      ))}
+      {[tube / 2, h - tube / 2, h * 0.5].map((y) => (
+        <Bar key={y} from={[x0 + tube, y, zf]} to={[x1 - tube, y, zf]} size={y === h * 0.5 ? 0.02 : tube} mat={m.alu} />
+      ))}
+      {/* entretoises vers le mur, avec platines */}
+      {[x0 + tube / 2, x1 - tube / 2].flatMap((x) =>
+        [0.35, h - 0.35].map((y) => (
+          <group key={`${x}${y}`}>
+            <Bar from={[x, y, BACK + 0.008]} to={[x, y, zf - tube / 2]} size={0.018} mat={m.lampDark} />
+            <mesh position={[x, y, BACK + 0.011]} material={m.alu}>
+              <boxGeometry args={[0.06, 0.06, 0.006]} />
+            </mesh>
+          </group>
+        )),
+      )}
+      {/* platines au sol */}
+      {[x0 + tube / 2, x1 - tube / 2].map((x) => (
+        <mesh key={x} castShadow receiveShadow position={[x, 0.003, zf]} material={m.lampDark}>
+          <boxGeometry args={[0.07, 0.006, 0.07]} />
+        </mesh>
+      ))}
+      {/* la tôle perforée, posée sur la face avant de l'armature */}
+      <mesh castShadow receiveShadow position={[cx, h / 2, FRONT - 0.002]} material={sheet}>
+        <planeGeometry args={[inner + 0.01, innerH + 0.01]} />
       </mesh>
-      {/* socle en retrait, sombre */}
-      <mesh position={[cx, kick / 2, BACK + (depth - 0.025) / 2]} material={m.dark}>
-        <boxGeometry args={[w - 0.05, kick, depth - 0.025]} />
+      {/* filet LED caché derrière la traverse haute : il éclaire le mur derrière la tôle */}
+      <mesh position={[cx, h - tube - 0.01, zf - tube / 2 - 0.006]} material={m.led}>
+        <boxGeometry args={[inner - 0.04, 0.006, 0.006]} />
       </mesh>
-      {/* filet LED qui éclaire le sol sous l'avancée */}
-      <mesh position={[cx, kick - 0.004, FRONT - 0.026]} material={m.led}>
-        <boxGeometry args={[w - 0.08, 0.006, 0.006]} />
-      </mesh>
-      {/* arête haute en alu */}
-      <mesh position={[cx, h + 0.003, BACK + depth / 2]} material={m.alu}>
-        <boxGeometry args={[w + 0.004, 0.006, depth + 0.004]} />
-      </mesh>
+      <Wash color="#eef3ff" position={[cx, h * 0.62, BACK + 0.0095]} rotation={0} width={inner * 1.6} height={h * 0.95} />
     </group>
   )
 }
@@ -651,20 +698,60 @@ function Table({ m }: { m: Mats }) {
 }
 
 // Socles : alu brossé, dessus en verre dépoli, filet LED au pied
+// Socles-vitrines façon musée : colonne blanche mate, cartel vinyle sur la face, cloche en plexi
+// aux arêtes visibles, couvercle blanc qui cache un éclairage LED vers le bas
+function Pedestal({ m, p }: { m: Mats; p: (typeof PLINTHS)[number] }) {
+  const s = p.size
+  const [label] = useState(() => pedestalLabel(p.label))
+  const e = 0.004 // épaisseur des arêtes du plexi
+  const top = p.h + CASE_H
+  const edges: [number, number, number, number, number, number][] = [
+    ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => [sx * (s / 2 - e / 2), p.h + CASE_H / 2, sz * (s / 2 - e / 2), e, CASE_H, e] as [number, number, number, number, number, number])),
+    ...[-1, 1].map((sz) => [0, p.h + e / 2, sz * (s / 2 - e / 2), s, e, e] as [number, number, number, number, number, number]),
+    ...[-1, 1].map((sx) => [sx * (s / 2 - e / 2), p.h + e / 2, 0, e, e, s] as [number, number, number, number, number, number]),
+  ]
+  return (
+    <group position={[p.x, 0, p.z]}>
+      {/* colonne */}
+      <mesh castShadow receiveShadow position={[0, p.h / 2, 0]} material={m.pedestal}>
+        <boxGeometry args={[s, p.h, s]} />
+      </mesh>
+      {/* cartel, sur la face tournée vers la pièce */}
+      <mesh position={[s / 2 + 0.0008, p.h - 0.17, -s * 0.08]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[0.2, 0.2 * (360 / 512)]} />
+        <meshBasicMaterial map={label} transparent toneMapped={false} color={[0.92, 0.92, 0.92]} />
+      </mesh>
+      {/* cloche en plexi : parois très transparentes, arêtes plus visibles */}
+      <mesh position={[0, p.h + CASE_H / 2, 0]} material={m.plexi}>
+        <boxGeometry args={[s - 0.002, CASE_H, s - 0.002]} />
+      </mesh>
+      {edges.map(([x, y, z, sx, sy, sz], i) => (
+        <mesh key={i} position={[x, y, z]} material={m.plexiEdge}>
+          <boxGeometry args={[sx, sy, sz]} />
+        </mesh>
+      ))}
+      {/* couvercle blanc, éclairage caché dessous */}
+      <mesh castShadow receiveShadow position={[0, top + CAP_H / 2, 0]} material={m.pedestal}>
+        <boxGeometry args={[s + 0.004, CAP_H, s + 0.004]} />
+      </mesh>
+      <mesh position={[0, top - 0.001, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[s - 0.06, s - 0.06]} />
+        <meshBasicMaterial color={[1.6, 1.62, 1.7]} toneMapped={false} />
+      </mesh>
+      {/* la lumière du couvercle sur le plateau */}
+      <mesh position={[0, p.h + 0.0015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[s - 0.01, s - 0.01]} />
+        <meshBasicMaterial color={[1.12, 1.12, 1.14]} toneMapped={false} />
+      </mesh>
+    </group>
+  )
+}
+
 function Plinths({ m }: { m: Mats }) {
   return (
     <group>
       {PLINTHS.map((p) => (
-        <group key={p.z} position={[p.x, 0, p.z]}>
-          <RoundedBox args={[p.size, p.h - 0.025, p.size]} radius={0.005} smoothness={2} castShadow receiveShadow position={[0, (p.h - 0.025) / 2 + 0.015, 0]} material={m.satin} />
-          <mesh castShadow receiveShadow position={[0, p.h - 0.005, 0]} material={m.acrylic}>
-            <boxGeometry args={[p.size + 0.02, 0.02, p.size + 0.02]} />
-          </mesh>
-          {/* socle en retrait éclairé */}
-          <mesh position={[0, 0.0075, 0]} material={m.led}>
-            <boxGeometry args={[p.size - 0.02, 0.015, p.size - 0.02]} />
-          </mesh>
-        </group>
+        <Pedestal key={p.label} m={m} p={p} />
       ))}
     </group>
   )
@@ -679,7 +766,15 @@ export function IsoRoom({ spots }: { spots: Spot[] }) {
       <GlassWall m={m} />
       <Lightbox m={m} position={[-1.3, 1.95, BACK + 0.16]} size={[0.95, 0.66]} seed={3} tint="#0037ff" mode={0} post={-1.55} />
       <Lightbox m={m} position={[-1.15, 0.62, BACK + 0.16]} size={[0.62, 0.66]} seed={11} tint="#ff1a1a" mode={1} />
-      <Lightbox m={m} position={[1.32, 1.5, BACK + 0.16]} size={[0.64, 0.94]} seed={29} tint="#0037ff" mode={2} post={1.56} />
+      {/* écran de droite, abaissé : la vitrine du son est accrochée au-dessus */}
+      <Lightbox m={m} position={[1.32, 1.22, BACK + 0.16]} size={[0.64, 0.94]} seed={29} tint="#0037ff" mode={2} />
+      {/* vitrine murale : le son Gradium en forme 3D */}
+      <SoundVitrine position={[1.38, 2.07, BACK + 0.008]} />
+      <Cable
+        m={m}
+        points={[[1.72, 1.835, BACK + 0.05], [1.725, 1.2, BACK + 0.06], [1.73, 0.3, BACK + 0.07], [1.74, 0.04, BACK + 0.09], [1.7, 0.0042, BACK + 0.16], [1.6, 0.0042, BACK + 0.2], [1.5, 0.0042, BACK + 0.21]]}
+        out={[[1.36, 0.0042, BACK + 0.2], [1.33, 0.0042, BACK + 0.1], [1.33, 0.0042, BACK + 0.012]]}
+      />
       <FeatureWall m={m} />
       {/* les câbles des écrans, qui tombent jusqu'au sol */}
       <Cable
@@ -694,7 +789,7 @@ export function IsoRoom({ spots }: { spots: Spot[] }) {
       />
       <Cable
         m={m}
-        points={[[1.18, 1.04, BACK + 0.13], [1.17, 0.8, BACK + 0.15], [1.15, 0.35, BACK + 0.18], [1.13, 0.08, BACK + 0.22], [1.1, 0.0042, BACK + 0.32], [1.02, 0.0042, BACK + 0.42], [0.92, 0.0042, BACK + 0.44]]}
+        points={[[1.18, 0.76, BACK + 0.13], [1.17, 0.62, BACK + 0.15], [1.15, 0.35, BACK + 0.18], [1.13, 0.08, BACK + 0.22], [1.1, 0.0042, BACK + 0.32], [1.02, 0.0042, BACK + 0.42], [0.92, 0.0042, BACK + 0.44]]}
         out={[[0.76, 0.0042, BACK + 0.42], [0.785, 0.0042, BACK + 0.25], [0.785, 0.0042, BACK + 0.012]]}
       />
       {/* néons dans les coins : bleuté au fond à gauche, blancs aux deux autres. Câbles le long des murs */}
@@ -737,8 +832,6 @@ export function IsoRoom({ spots }: { spots: Spot[] }) {
       <Tracks m={m} spots={spots} />
       <Table m={m} />
       <Plinths m={m} />
-      {/* vitrine « lab » : le son Gradium en onde 3D */}
-      <SoundVitrine position={[VITRINE.x, 0, VITRINE.z]} rotation={Math.PI / 4} />
     </group>
   )
 }

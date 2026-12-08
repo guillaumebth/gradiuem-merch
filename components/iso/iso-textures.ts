@@ -43,3 +43,53 @@ export function tableGlow() {
   t.colorSpace = THREE.SRGBColorSpace
   return t
 }
+
+// Tôle perforée : motif de trous ronds en quinconce (un trou au centre, un dans les coins),
+// en masque alpha (blanc = métal, noir = trou), à répéter sur la tôle.
+export function perforated() {
+  const S = 128
+  const { c, ctx } = canvas(S, S)
+  ctx.fillStyle = "#ffffff"
+  ctx.fillRect(0, 0, S, S)
+  ctx.fillStyle = "#000000"
+  const r = S * 0.2
+  for (const [x, y] of [[S / 2, S / 2], [0, 0], [S, 0], [0, S], [S, S]]) {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = THREE.RepeatWrapping
+  t.wrapT = THREE.RepeatWrapping
+  t.anisotropy = 8
+  return t
+}
+
+// Cartel vinyle collé sur la colonne d'un socle-vitrine (texte noir, sur fond transparent)
+export function pedestalLabel(n: string) {
+  const W = 512
+  const H = 360
+  const { c, ctx } = canvas(W, H)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  const draw = () => {
+    ctx.clearRect(0, 0, W, H)
+    ctx.fillStyle = "#111111"
+    const font = (px: number) => `${px}px "Favorit Store", "Helvetica Neue", Arial, sans-serif`
+    ctx.font = font(56)
+    ctx.fillText(`GR-ARCHIVE ${n}`, 0, 72, W - 4)
+    ctx.fillRect(0, 108, 300, 5)
+    ctx.font = font(30)
+    ctx.fillText("GRADIUM LAB COLLECTION", 0, 170, W - 4)
+    ctx.fillText("SOUND, MADE WEARABLE.", 0, 210)
+    ctx.font = font(26)
+    ctx.fillStyle = "#555555"
+    ctx.fillText("COMING SOON", 0, 300)
+    t.needsUpdate = true
+  }
+  draw()
+  // la police du site peut arriver après : on redessine dès qu'elle est prête
+  void document.fonts?.load('56px "Favorit Store"').then(draw)
+  return t
+}

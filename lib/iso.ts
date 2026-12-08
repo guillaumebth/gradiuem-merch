@@ -15,13 +15,16 @@ export const FEATURE = { x0: -0.75, x1: 0.75, depth: 0.14, h: 2.45 }
 export const RACK = { x0: -0.5, x1: 0.5, z: -STAGE.z + STAGE.thick + FEATURE.depth + 0.22, barY: 1.78 }
 
 // Table lumineuse, socles (vides pour l'instant) et vitrine du son au premier plan
-export const TABLE = { x: 1.2, z: -0.45, w: 1.3, d: 0.65, h: 0.76 }
-export const VITRINE = { x: 0.3, z: 0.85 } // tournée de 45° : face à la caméra
+export const TABLE = { x: 1.25, z: -0.5, w: 0.95, d: 0.95, h: 0.76 } // plateau carré
+// Socles-vitrines façon musée (à gauche) : colonne blanche mate, cloche en plexi, couvercle blanc.
+// h = hauteur de la colonne (= plateau d'exposition), vides pour l'instant
 export const PLINTHS = [
-  { x: -1.4, z: -0.55, size: 0.42, h: 0.95 },
-  { x: -1.4, z: 0.1, size: 0.42, h: 0.68 },
-  { x: -1.4, z: 0.75, size: 0.42, h: 0.42 },
+  { x: -1.4, z: -0.6, size: 0.4, h: 0.86, label: "01" },
+  { x: -1.4, z: 0.05, size: 0.4, h: 0.86, label: "02" },
+  { x: -1.4, z: 0.7, size: 0.4, h: 0.86, label: "03" },
 ]
+export const CASE_H = 0.44 // hauteur de la cloche en plexi
+export const CAP_H = 0.06 // couvercle
 
 export type IsoItem = {
   product: StoreProduct

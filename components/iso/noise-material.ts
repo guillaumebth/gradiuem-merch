@@ -17,6 +17,7 @@ uniform vec3 uTint;
 uniform float uSeed;
 uniform vec2 uAspect;
 uniform float uMode;
+uniform float uLevel; // volume du son en direct (0 si coupé)
 varying vec2 vUv;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -61,8 +62,10 @@ void main() {
     float d = abs(y - sig);
     ink = 1.0 - smoothstep(0.03, 0.09, d);
   }
-  vec3 paper = vec3(1.18, 1.19, 1.22);
-  vec3 col = mix(paper, uTint * 1.15, clamp(ink, 0.0, 1.0));
+  // avec le son, l'encre se renforce et l'écran pulse un peu plus fort
+  ink = clamp(ink * (1.0 + uLevel * 1.2), 0.0, 1.0);
+  vec3 paper = vec3(1.18, 1.19, 1.22) * (1.0 + uLevel * 0.25);
+  vec3 col = mix(paper, uTint * (1.15 + uLevel * 0.6), ink);
   float vig = smoothstep(1.1, 0.2, length(vUv - 0.5) * 1.6);
   gl_FragColor = vec4(col * mix(0.82, 1.0, vig), 1.0);
 }
@@ -78,6 +81,7 @@ export function noiseMaterial(tint: string, seed: number, aspect: number, mode: 
       uSeed: { value: seed },
       uAspect: { value: new THREE.Vector2(aspect, 1) },
       uMode: { value: mode },
+      uLevel: { value: 0 },
     },
     toneMapped: false,
   })
