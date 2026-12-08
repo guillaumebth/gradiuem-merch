@@ -3,13 +3,14 @@
 // Home V3 : le showroom Gradium en vue isométrique. Survol = l'article grossit ; clic = la caméra
 // se rapproche et la fiche produit (vraies photos) s'ouvre.
 
-import { Environment, Lightformer, PerformanceMonitor, SoftShadows, useProgress } from "@react-three/drei"
+import { ContactShadows, Environment, Lightformer, PerformanceMonitor, SoftShadows, useProgress } from "@react-three/drei"
 import { Canvas, useFrame } from "@react-three/fiber"
-import { Bloom, EffectComposer, N8AO, ToneMapping } from "@react-three/postprocessing"
-import { ToneMappingMode } from "postprocessing"
+import { Bloom, EffectComposer, N8AO, Noise, ToneMapping } from "@react-three/postprocessing"
+import { BlendFunction, ToneMappingMode } from "postprocessing"
 import Image from "next/image"
 import { Suspense, useEffect, useRef, useState } from "react"
 import * as THREE from "three"
+import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js"
 
 import { items, PLINTHS, RACK, STAGE, TABLE } from "@/lib/iso"
 
@@ -20,6 +21,9 @@ import { pauseSound, playSound } from "./iso-sound"
 import { GLASS_DARK, ProductSheet } from "./product-sheet"
 
 const BG = "#e8eaed"
+
+// les écrans et les néons éclairent la pièce avec de vraies lumières surfaciques
+if (typeof window !== "undefined") RectAreaLightUniformsLib.init()
 
 // Projecteurs sur l'ossature du plafond : position du projecteur → point visé
 const TRACK_Y = STAGE.wall - 0.09
@@ -63,8 +67,9 @@ function StudioEnvironment() {
   // sources nettes (dalles, tubes, grandes boîtes à lumière verticales) séparées par du sombre.
   // Ce contraste donne aux profilés, au chrome et aux panneaux leurs reflets francs.
   return (
-    <Environment resolution={512} environmentIntensity={1}>
-      <color attach="background" args={["#959ba4"]} />
+    // base : une vraie photo 360° de studio (Poly Haven, CC0) pour des reflets crédibles,
+    // complétée par nos sources (dalles, tubes, voiles) qui sculptent l'alu
+    <Environment files="/v3/studio.hdr" resolution={512} environmentIntensity={0.62}>
       {/* plafond : dalle diffuse, plus petite que la pièce pour laisser des bords sombres */}
       <Lightformer form="rect" intensity={2.4} position={[0, 6, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[5, 5, 1]} color="#ffffff" />
       {/* tubes LED en hauteur : reflets fins et nets sur l'alu */}
@@ -123,6 +128,10 @@ function Lights() {
       <SpotLight spot={SPOTS[2]} intensity={4} />
       <SpotLight spot={SPOTS[3]} intensity={4} />
       <StudioEnvironment />
+      {/* ombres de contact au sol, calculées une fois : sombres et nettes là où les pieds touchent,
+          qui s'étalent et s'adoucissent en s'éloignant (comme sous un plafond lumineux). Recalculées
+          en continu à basse résolution : léger, et toujours juste même si la scène finit de charger */}
+      <ContactShadows position={[0, 0.003, 0]} scale={[STAGE.x * 2, STAGE.z * 2]} resolution={512} far={1.1} blur={2.2} opacity={0.8} color="#2e3440" frames={Infinity} />
     </>
   )
 }
@@ -246,9 +255,11 @@ export function IsoStore() {
         </Suspense>
         <IsoCamera focus={null} ready={ready} />
         <EffectComposer enableNormalPass={false}>
-          <N8AO aoRadius={0.25} distanceFalloff={0.6} intensity={2.5} quality="medium" halfRes />
+          <N8AO aoRadius={0.3} distanceFalloff={0.6} intensity={2.2} quality="high" halfRes />
           <Bloom luminanceThreshold={1.1} luminanceSmoothing={0.2} intensity={0.5} mipmapBlur radius={0.6} />
           <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+          {/* grain photo très fin, à peine perceptible */}
+          <Noise premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.035} />
         </EffectComposer>
       </Canvas>
 

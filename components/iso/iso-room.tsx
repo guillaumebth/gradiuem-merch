@@ -225,6 +225,8 @@ function Lightbox({
         </>
       )}
       <group position={position}>
+        {/* la lumière de l'écran, projetée devant lui (sol, objets proches) */}
+        <rectAreaLight args={[tint, 1.6, w - f * 2, h - f * 2]} position={[0, 0, d / 2 + 0.01]} rotation={[0, Math.PI, 0]} />
         {/* face lumineuse, en retrait derrière la lèvre du cadre */}
         <mesh ref={face} position={[0, 0, d / 2 - 0.012]} material={screen}>
           <planeGeometry args={[w - f * 2, h - f * 2]} />
@@ -489,6 +491,12 @@ function Neon({
             <cylinderGeometry args={[0.017, 0.017, 0.05, 16]} />
           </mesh>
         ))}
+        {/* la lumière du tube, tournée vers le centre de la pièce */}
+        <rectAreaLight
+          args={[color, 5, 0.03, len]}
+          position={[0, y0 + len / 2, 0]}
+          rotation={[0, Math.atan2(x, z), 0]}
+        />
         {/* tube : cœur lumineux dans une gaine dépolie */}
         <mesh position={[0, y0 + len / 2, 0]}>
           <cylinderGeometry args={[0.008, 0.008, len - 0.05, 12]} />
@@ -746,6 +754,8 @@ function Table({ m }: { m: Mats }) {
 // Socles : alu brossé, dessus en verre dépoli, filet LED au pied
 // Socles-vitrines façon musée : colonne blanche mate, cartel vinyle sur la face, cloche en plexi
 // aux arêtes visibles, couvercle blanc qui cache un éclairage LED vers le bas
+const KICK = 0.022 // hauteur de la plinthe en retrait sous les socles
+
 function Pedestal({ m, p }: { m: Mats; p: (typeof PLINTHS)[number] }) {
   const s = p.size
   const [label] = useState(() => pedestalLabel(p.label))
@@ -758,9 +768,12 @@ function Pedestal({ m, p }: { m: Mats; p: (typeof PLINTHS)[number] }) {
   ]
   return (
     <group position={[p.x, 0, p.z]}>
-      {/* colonne */}
-      <mesh castShadow receiveShadow position={[0, p.h / 2, 0]} material={m.pedestal}>
-        <boxGeometry args={[s, p.h, s]} />
+      {/* colonne, posée sur une plinthe en retrait (filet d'ombre au pied, comme les socles de musée) */}
+      <mesh castShadow receiveShadow position={[0, (p.h + KICK) / 2, 0]} material={m.pedestal}>
+        <boxGeometry args={[s, p.h - KICK, s]} />
+      </mesh>
+      <mesh castShadow position={[0, (KICK + 0.004) / 2, 0]} material={m.gasket}>
+        <boxGeometry args={[s - 0.024, KICK - 0.004, s - 0.024]} />
       </mesh>
       {/* cartel, sur la face tournée vers la pièce */}
       <mesh position={[s / 2 + 0.0008, p.h - 0.17, -s * 0.08]} rotation={[0, Math.PI / 2, 0]}>
