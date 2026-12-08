@@ -8,8 +8,8 @@
 // - ossature au plafond avec projecteurs ; table et socles en alu (vides pour l'instant).
 
 import { RoundedBox, useTexture } from "@react-three/drei"
-import { useFrame } from "@react-three/fiber"
-import { useRef, useState } from "react"
+import { useFrame, useThree } from "@react-three/fiber"
+import { useEffect, useRef, useState } from "react"
 import * as THREE from "three"
 
 import { CAP_H, CASE_H, FEATURE, PLINTHS, RACK, STAGE, TABLE } from "@/lib/iso"
@@ -674,7 +674,13 @@ function Tube({ from, to, r = 0.016, mat }: { from: [number, number, number]; to
 
 // Table de présentation : structure en tubes chromés, plateau lumineux en verre dépoli
 // (caisson LED intégré, cadre alu), tablette basse en verre, raccords en boule
+const GLASS_LAYER = 1
+
 function Table({ m }: { m: Mats }) {
+  const camera = useThree((st) => st.camera)
+  useEffect(() => {
+    camera.layers.enable(GLASS_LAYER)
+  }, [camera])
   const { x, z, w, d, h } = TABLE
   const lx = w / 2 - 0.05
   const lz = d / 2 - 0.05
@@ -739,8 +745,9 @@ function Table({ m }: { m: Mats }) {
       })}
       <Tube from={[-lx, low, -lz]} to={[lx, top, -lz]} r={0.008} mat={m.chrome} />
       <Tube from={[lx, low, -lz]} to={[-lx, top, -lz]} r={0.008} mat={m.chrome} />
-      {/* tablette basse en verre dépoli */}
-      <mesh castShadow receiveShadow position={[0, low, 0]} material={m.acrylic}>
+      {/* tablette basse en verre dépoli : sur un calque à part (vu par la caméra, ignoré par les
+          ombres de contact, qui en feraient un carré gris opaque au sol) */}
+      <mesh receiveShadow position={[0, low, 0]} material={m.acrylic} onUpdate={(o) => o.layers.set(GLASS_LAYER)}>
         <boxGeometry args={[lx * 2 - 0.02, 0.014, lz * 2 - 0.02]} />
       </mesh>
       {/* filet LED sous le plateau, côté visiteur */}
