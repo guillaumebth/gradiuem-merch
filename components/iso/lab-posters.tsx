@@ -166,6 +166,7 @@ function Poster({ p, map, index, wallX }: { p: PosterDef; map: THREE.Texture; in
       // ondulations du papier, plus discrètes quand la place est comptée
       const wobble = end.lean ? 0.12 : 0.35
       st.phi = end.phi * ease + Math.sin(st.t * 6.5 + st.seed) * wobble * (1 - ease)
+      if (end.lean) st.phi = Math.max(st.phi, end.phi) // adossée : pas plus penchée que la place ne le permet
       st.omega *= Math.exp(-1.5 * dt)
       st.theta += (st.omega + Math.cos(st.t * 5 + st.seed) * 0.6 * (1 - ease)) * dt
       if (st.pos.y <= end.y) {
@@ -185,6 +186,9 @@ function Poster({ p, map, index, wallX }: { p: PosterDef; map: THREE.Texture; in
       if (st.t > 0.4) st.phase = "down"
     }
 
+    // la feuille ne traverse jamais la vitre : quand elle bascule, le bord qui part vers le mur
+    // recule de (h/2)·sin φ ; on l'écarte d'au moins autant (+ 4 mm)
+    st.pos.z = Math.max(st.pos.z, 0.004 + (h / 2) * Math.abs(Math.sin(st.phi)))
     move.current?.position.copy(st.pos)
     if (flip.current) flip.current.rotation.x = st.phi
     if (roll.current) roll.current.rotation.z = st.theta
