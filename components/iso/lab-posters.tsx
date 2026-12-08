@@ -1,0 +1,188 @@
+"use client"
+
+// Les planches Gradium épinglées sur la cloison de gauche, comme des notes de labo :
+// éparpillées, un peu de travers, tenues par des pinces en alu. Le verre rétroéclairé les détache du mur.
+//
+// Clic sur une planche : la pince de gauche lâche, la feuille pivote autour de celle de droite
+// (un vrai pendule amorti), puis se décroche et tombe en planant vers la gauche, en ondulant comme
+// du papier freiné par l'air, et finit à plat sur le sol.
+
+import { useTexture } from "@react-three/drei"
+import { useFrame, type ThreeEvent } from "@react-three/fiber"
+import { useRef, useState } from "react"
+import * as THREE from "three"
+
+// z / y = centre de la planche sur la cloison, w = largeur (m), tilt = inclinaison (degrés)
+const POSTERS = [
+  { src: "/v3/posters/radial.webp", ratio: 870 / 900, z: -1.28, y: 2.02, w: 0.42, tilt: 2 },
+  { src: "/v3/posters/gabor.webp", ratio: 722 / 900, z: -0.6, y: 2.28, w: 0.5, tilt: -1 },
+  { src: "/v3/posters/lissajous.webp", ratio: 900 / 857, z: -0.78, y: 1.48, w: 0.34, tilt: -2.5 },
+  { src: "/v3/posters/cochlea.webp", ratio: 900 / 587, z: 0.22, y: 1.42, w: 0.3, tilt: 1.5 },
+  { src: "/v3/posters/harmonics.webp", ratio: 899 / 900, z: 0.92, y: 1.5, w: 0.44, tilt: -1.5 },
+  { src: "/v3/posters/golden-g.webp", ratio: 870 / 900, z: 1.32, y: 2.12, w: 0.34, tilt: 3 },
+]
+
+type PosterDef = (typeof POSTERS)[number]
+
+const G = 9.81
+const CLIP_X = 0.34 // position des pinces, en fraction de la largeur
+const ORIGIN = new THREE.Vector2()
+
+function Clip({ position }: { position: [number, number, number] }) {
+  return (
+    <mesh position={position}>
+      <boxGeometry args={[0.022, 0.03, 0.012]} />
+      <meshStandardMaterial color="#dfe2e6" metalness={1} roughness={0.22} />
+    </mesh>
+  )
+}
+
+type Phase = "pinned" | "swing" | "fall" | "slide" | "down"
+
+// Repère local de la cloison : x le long du mur (−x = vers la gauche de l'écran), y vers le haut,
+// z vers la pièce. Origine au centre de la planche ; le sol (y = 0 dans la scène) est à −p.y.
+function Poster({ p, map, index }: { p: PosterDef; map: THREE.Texture; index: number }) {
+  const w = p.w * 1.15
+  const h = w * p.ratio
+  const tilt = THREE.MathUtils.degToRad(p.tilt)
+  const [materials] = useState(() => {
+    const paper = new THREE.MeshBasicMaterial({ color: "#e9e9e9" })
+    // papier mat éclairé uniformément par la pièce : pas d'ombres ni de dégradés parasites
+    const art = new THREE.MeshBasicMaterial({ map, color: new THREE.Color(0.97, 0.97, 0.97) })
+    return [paper, paper, paper, paper, art, paper]
+  })
+  const move = useRef<THREE.Group>(null)
+  const flip = useRef<THREE.Group>(null)
+  const roll = useRef<THREE.Group>(null)
+
+  const s = useRef({
+    phase: "pinned" as Phase,
+    t: 0,
+    theta: tilt, // rotation dans le plan du mur
+    omega: 0,
+    pos: new THREE.Vector3(),
+    vel: new THREE.Vector3(),
+    phi: 0, // bascule vers l'horizontale
+    y0: 0, // hauteur au décrochage, pour doser la bascule
+    seed: index * 1.7 + 0.4,
+  })
+
+  // la pince de droite, dans le repère de la planche posée de travers
+  const pivot = new THREE.Vector2(w * CLIP_X, h / 2 - 0.006).rotateAround(ORIGIN, tilt)
+  const floor = -p.y + 0.0015 + index * 0.0007 // décalées pour ne pas scintiller si elles se chevauchent
+  const out = h / 2 + 0.03 // à plat, la feuille ne doit pas rentrer dans la cloison
+
+  const fall = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation()
+    if (s.current.phase !== "pinned") return
+    s.current.phase = "swing"
+    s.current.t = 0
+    s.current.omega = 0.6 // la pince qui saute donne une petite impulsion
+    document.body.style.cursor = ""
+  }
+
+  useFrame((_, delta) => {
+    const st = s.current
+    if (st.phase === "pinned" || st.phase === "down") return
+    const dt = Math.min(delta, 1 / 30)
+    st.t += dt
+
+    if (st.phase === "swing") {
+      // pendule pesant autour de la pince de droite
+      const c = new THREE.Vector2(-pivot.x, -pivot.y).rotateAround(ORIGIN, st.theta - tilt)
+      const k2 = c.lengthSq() + (w * w + h * h) / 12
+      st.omega += ((-G * c.x) / k2 - 1.4 * st.omega) * dt
+      st.theta += st.omega * dt
+      const r = new THREE.Vector2(-pivot.x, -pivot.y).rotateAround(ORIGIN, st.theta - tilt)
+      st.pos.set(pivot.x + r.x, pivot.y + r.y, 0)
+      // la pince de droite lâche à son tour au bout d'un moment
+      if (st.t > 0.75 + (index % 3) * 0.18) {
+        st.vel.set(-st.omega * r.y, st.omega * r.x, 0)
+        st.phase = "fall"
+        st.t = 0
+        st.y0 = st.pos.y
+      }
+    } else if (st.phase === "fall") {
+      // chute freinée par l'air, dérive vers la gauche, ondulations de papier
+      const flutter = Math.sin(st.t * 8 + st.seed)
+      st.vel.y += (-G - 3.6 * st.vel.y) * dt
+      st.vel.x += (-0.35 - 2 * st.vel.x + flutter * 1.4) * dt
+      st.pos.x += st.vel.x * dt
+      st.pos.y += st.vel.y * dt
+      const progress = THREE.MathUtils.clamp((st.y0 - st.pos.y) / (st.y0 - floor), 0, 1)
+      const ease = THREE.MathUtils.smoothstep(progress, 0, 1)
+      st.pos.z = out * ease
+      st.phi = (-Math.PI / 2) * ease + Math.sin(st.t * 6.5 + st.seed) * 0.35 * (1 - ease)
+      st.omega *= Math.exp(-1.5 * dt)
+      st.theta += (st.omega + Math.cos(st.t * 5 + st.seed) * 0.6 * (1 - ease)) * dt
+      if (st.pos.y <= floor) {
+        st.pos.y = floor
+        st.phi = -Math.PI / 2
+        st.phase = "slide"
+        st.t = 0
+      }
+    } else if (st.phase === "slide") {
+      // posée : un petit glissé sur le sol, puis plus rien
+      st.vel.x *= Math.exp(-9 * dt)
+      st.omega *= Math.exp(-9 * dt)
+      st.pos.x += st.vel.x * dt
+      st.theta += st.omega * dt
+      if (st.t > 0.4) st.phase = "down"
+    }
+
+    move.current?.position.copy(st.pos)
+    if (flip.current) flip.current.rotation.x = st.phi
+    if (roll.current) roll.current.rotation.z = st.theta
+  })
+
+  return (
+    // x local = −z de la scène : la planche se place le long du mur
+    <group position={[-p.z, p.y, 0]}>
+      {/* les pinces restent sur le mur */}
+      <group rotation={[0, 0, tilt]}>
+        <Clip position={[-w * CLIP_X, h / 2 - 0.006, 0.006]} />
+        <Clip position={[w * CLIP_X, h / 2 - 0.006, 0.006]} />
+      </group>
+      <group ref={move}>
+        <group ref={flip}>
+          <group
+            ref={roll}
+            rotation={[0, 0, tilt]}
+            onClick={fall}
+            onPointerOver={(e) => {
+              e.stopPropagation()
+              if (s.current.phase === "pinned") document.body.style.cursor = "pointer"
+            }}
+            onPointerOut={() => (document.body.style.cursor = "")}
+          >
+            {/* une seule feuille un peu épaisse, l'illustration sur sa face avant (matériau n° 4 = +z) :
+                pas de deuxième plan collé dessus, donc plus de scintillement quand elle tourne */}
+            <mesh material={materials}>
+              <boxGeometry args={[w, h, 0.002]} />
+            </mesh>
+          </group>
+        </group>
+      </group>
+    </group>
+  )
+}
+
+export function LabPosters({ x }: { x: number }) {
+  const maps = useTexture(
+    POSTERS.map((p) => p.src),
+    (ts) => {
+      for (const t of Array.isArray(ts) ? ts : [ts]) {
+        t.colorSpace = THREE.SRGBColorSpace
+        t.anisotropy = 8
+      }
+    },
+  )
+  return (
+    // la cloison regarde vers +x : on tourne les planches face à la pièce
+    <group position={[x, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+      {POSTERS.map((p, i) => (
+        <Poster key={p.src} p={p} map={maps[i]} index={i} />
+      ))}
+    </group>
+  )
+}

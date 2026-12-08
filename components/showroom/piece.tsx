@@ -16,7 +16,7 @@ import { DISPLAY_SCALE, WALL, type ShowroomPiece } from "@/lib/showroom"
 // - le corps (tige, épaules courbes, barre basse), qui tourne avec le vêtement.
 const HOOK_R = 0.022 // rayon du crochet autour de la barre murale (Ø 28 mm)
 
-function hookGeometry() {
+export function hookGeometry() {
   const pts: THREE.Vector3[] = []
   for (let i = 0; i <= 40; i++) {
     // du dessous de la barre, par l'avant, le dessus, puis redescend derrière
@@ -26,7 +26,7 @@ function hookGeometry() {
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, 0.0042, 10, false)
 }
 
-function shouldersGeometry(half: number) {
+export function shouldersGeometry(half: number) {
   const curve = new THREE.CatmullRomCurve3(
     [
       [-half, -0.128],
@@ -45,7 +45,7 @@ function Chrome() {
   return <meshStandardMaterial color="#eceef0" metalness={1} roughness={0.14} envMapIntensity={1.4} />
 }
 
-function HangerHook({ geometry }: { geometry: THREE.TubeGeometry }) {
+export function HangerHook({ geometry }: { geometry: THREE.TubeGeometry }) {
   return (
     <group>
       <mesh castShadow geometry={geometry}>
@@ -60,7 +60,7 @@ function HangerHook({ geometry }: { geometry: THREE.TubeGeometry }) {
   )
 }
 
-function HangerBody({ half, geometry }: { half: number; geometry: THREE.TubeGeometry }) {
+export function HangerBody({ half, geometry }: { half: number; geometry: THREE.TubeGeometry }) {
   return (
     <group>
       {/* tige entre le crochet et les épaules, avec sa bague */}
@@ -92,7 +92,7 @@ function HangerBody({ half, geometry }: { half: number; geometry: THREE.TubeGeom
 
 // Vêtement en vrai 3D (blender/clo_garment.py, patron CLO3D) : origine sur l'axe de la barre, il tombe sur le cintre.
 // Matière coton : mate, avec le léger « velours » (sheen) du jersey sous la lumière rasante.
-function GarmentModel({ url }: { url: string }) {
+export function GarmentModel({ url }: { url: string }) {
   const { scene } = useGLTF(url, "/draco/")
   const [model] = useState(() => {
     const clone = scene.clone(true)
