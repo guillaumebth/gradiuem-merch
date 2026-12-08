@@ -439,7 +439,52 @@ function FeatureWall({ m }: { m: Mats }) {
 
 // Câble d'alimentation : sort du bas d'un caisson, pend, touche le sol et traîne un peu,
 // jusqu'à un bloc d'alimentation posé par terre, d'où repart un câble plus court vers le mur
-function Cable({ m, points, out }: { m: Mats; points: [number, number, number][]; out?: [number, number, number][] }) {
+// Prise murale basse (mur du fond) : plaque blanche, fiche noire enfoncée, le câble y remonte du sol
+const SOCKET_Y = 0.11
+function WallSocket({ m, x }: { m: Mats; x: number }) {
+  return (
+    <group position={[x, SOCKET_Y, BACK]}>
+      <RoundedBox args={[0.074, 0.074, 0.01]} radius={0.006} smoothness={3} position={[0, 0, 0.005]} castShadow material={m.lamp} />
+      {/* fiche : corps cylindrique, puis le manchon qui part vers le bas */}
+      <mesh position={[0, 0, 0.022]} rotation={[Math.PI / 2, 0, 0]} castShadow material={m.brick}>
+        <cylinderGeometry args={[0.018, 0.019, 0.026, 24]} />
+      </mesh>
+      <mesh position={[0, -0.022, 0.024]} castShadow material={m.cable}>
+        <cylinderGeometry args={[0.0058, 0.0075, 0.02, 12]} />
+      </mesh>
+    </group>
+  )
+}
+
+// Boîtier de prise encastré dans le sol (au pied de la cloison vitrée) : couvercle alu entrouvert
+function FloorSocket({ m, x, z }: { m: Mats; x: number; z: number }) {
+  return (
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 0.0025, 0]} receiveShadow material={m.alu}>
+        <boxGeometry args={[0.1, 0.005, 0.1]} />
+      </mesh>
+      <mesh position={[0, 0.0052, 0.012]} material={m.gasket}>
+        <boxGeometry args={[0.07, 0.0006, 0.04]} />
+      </mesh>
+      {/* couvercle relevé, posé sur le câble */}
+      <mesh position={[0, 0.012, -0.03]} rotation={[0.32, 0, 0]} castShadow material={m.alu}>
+        <boxGeometry args={[0.08, 0.004, 0.036]} />
+      </mesh>
+    </group>
+  )
+}
+
+function Cable({
+  m,
+  points,
+  out,
+  socket,
+}: {
+  m: Mats
+  points: [number, number, number][]
+  out?: [number, number, number][]
+  socket?: "wall" | "floor" // le câble sortant finit branché : prise au mur du fond, ou boîtier de sol
+}) {
   // le bloc se place dans le prolongement du câble, orienté comme lui
   const end = new THREE.Vector3(...points[points.length - 1])
   const prev = new THREE.Vector3(...points[points.length - 2])
@@ -454,13 +499,22 @@ function Cable({ m, points, out }: { m: Mats; points: [number, number, number][]
   const [outGeometry] = useState(() => {
     if (!out) return null
     const start = center.clone().addScaledVector(dir, L / 2 + 0.012).setY(0.0042)
-    const curve = new THREE.CatmullRomCurve3([start, ...out.map((p) => new THREE.Vector3(...p))], false, "centripetal")
+    const pts = out.map((p) => new THREE.Vector3(...p))
+    const last = pts[pts.length - 1]
+    if (socket === "wall") {
+      // il arrive au pied du mur, puis remonte jusque sous la fiche
+      last.set(last.x, 0.0042, BACK + 0.05)
+      pts.push(new THREE.Vector3(last.x, 0.03, BACK + 0.028), new THREE.Vector3(last.x, SOCKET_Y - 0.03, BACK + 0.024))
+    }
+    const curve = new THREE.CatmullRomCurve3([start, ...pts], false, "centripetal")
     return new THREE.TubeGeometry(curve, 64, 0.0038, 8, false)
   })
   return (
     <group>
       <mesh castShadow geometry={geometry} material={m.cable} />
       {outGeometry && <mesh castShadow geometry={outGeometry} material={m.cable} />}
+      {out && socket === "wall" && <WallSocket m={m} x={out[out.length - 1][0]} />}
+      {out && socket === "floor" && <FloorSocket m={m} x={out[out.length - 1][0]} z={out[out.length - 1][2]} />}
       <group position={[center.x, 0, center.z]} rotation={[0, yaw, 0]}>
         {/* boîtier aux arêtes arrondies, graphite mat */}
         <RoundedBox args={[L, 0.03, 0.046]} radius={0.007} smoothness={3} position={[0, 0.015, 0]} castShadow receiveShadow material={m.brick} />
@@ -541,6 +595,7 @@ function Neon({
   cable,
   out,
   walls,
+  socket,
 }: {
   m: Mats
   x: number
@@ -550,6 +605,7 @@ function Neon({
   cable: [number, number, number][]
   out?: [number, number, number][]
   walls: ("back" | "left")[] // murs proches, qui reçoivent le halo
+  socket?: "wall" | "floor"
 }) {
   const len = 2.15
   const y0 = 0.1
@@ -603,7 +659,7 @@ function Neon({
           <Wash key={w} color={color} position={[LEFT + 0.036, y0 + len / 2, (z0 + z1) / 2]} rotation={Math.PI / 2} width={z1 - z0} height={len + 0.5} tube={(z1 - z) / (z1 - z0)} />
         )
       })}
-      <Cable m={m} points={cable} out={out} />
+      <Cable m={m} points={cable} out={out} socket={socket} />
     </group>
   )
 }
@@ -918,6 +974,7 @@ export function IsoRoom({ spots }: { spots: Spot[] }) {
         m={m}
         points={[[1.72, 1.835, BACK + 0.05], [1.725, 1.2, BACK + 0.06], [1.73, 0.3, BACK + 0.07], [1.74, 0.04, BACK + 0.09], [1.7, 0.0042, BACK + 0.16], [1.6, 0.0042, BACK + 0.2], [1.5, 0.0042, BACK + 0.21]]}
         out={[[1.36, 0.0042, BACK + 0.2], [1.33, 0.0042, BACK + 0.1], [1.33, 0.0042, BACK + 0.012]]}
+        socket="wall"
       />
       <FeatureWall m={m} />
       {/* les câbles des écrans, qui tombent jusqu'au sol */}
@@ -925,16 +982,19 @@ export function IsoRoom({ spots }: { spots: Spot[] }) {
         m={m}
         points={[[-1.68, 1.63, BACK + 0.13], [-1.69, 1.3, BACK + 0.15], [-1.7, 0.6, BACK + 0.17], [-1.69, 0.12, BACK + 0.2], [-1.66, 0.012, BACK + 0.29], [-1.58, 0.0042, BACK + 0.4], [-1.47, 0.0042, BACK + 0.43]]}
         out={[[-1.3, 0.0042, BACK + 0.44], [-1.24, 0.0042, BACK + 0.3], [-1.25, 0.0042, BACK + 0.012]]}
+        socket="wall"
       />
       <Cable
         m={m}
         points={[[-0.95, 0.3, BACK + 0.13], [-0.94, 0.18, BACK + 0.16], [-0.92, 0.04, BACK + 0.22], [-0.88, 0.0042, BACK + 0.32], [-0.8, 0.0042, BACK + 0.38], [-0.7, 0.0042, BACK + 0.36]]}
-        out={[[-0.55, 0.0042, BACK + 0.3], [-0.57, 0.0042, BACK + 0.2], [-0.6, 0.0042, FRONT + 0.004]]}
+        out={[[-0.66, 0.0042, BACK + 0.42], [-0.8, 0.0042, BACK + 0.3], [-0.84, 0.0042, BACK + 0.012]]}
+        socket="wall"
       />
       <Cable
         m={m}
         points={[[1.18, 0.76, BACK + 0.13], [1.17, 0.62, BACK + 0.15], [1.15, 0.35, BACK + 0.18], [1.13, 0.08, BACK + 0.22], [1.1, 0.0042, BACK + 0.32], [1.02, 0.0042, BACK + 0.42], [0.92, 0.0042, BACK + 0.44]]}
         out={[[0.76, 0.0042, BACK + 0.42], [0.785, 0.0042, BACK + 0.25], [0.785, 0.0042, BACK + 0.012]]}
+        socket="wall"
       />
       {/* néons dans les coins : bleuté au fond à gauche, blancs aux deux autres. Câbles le long des murs */}
       <Neon
@@ -945,7 +1005,8 @@ export function IsoRoom({ spots }: { spots: Spot[] }) {
         glow={[0.9, 1.4, 4]}
         walls={["back", "left"]}
         cable={[[LEFT + 0.13, 0.0042, BACK + 0.185], [LEFT + 0.15, 0.0042, BACK + 0.3], [LEFT + 0.125, 0.0042, BACK + 0.43], [LEFT + 0.11, 0.0042, BACK + 0.53]]}
-        out={[[LEFT + 0.08, 0.0042, BACK + 0.7], [LEFT + 0.05, 0.0042, BACK + 0.74]]}
+        out={[[LEFT + 0.09, 0.0042, BACK + 0.66], [LEFT + 0.08, 0.0042, BACK + 0.74]]}
+        socket="floor"
       />
       <Neon
         m={m}
@@ -955,7 +1016,8 @@ export function IsoRoom({ spots }: { spots: Spot[] }) {
         glow={[2.4, 2.45, 2.6]}
         walls={["back"]}
         cable={[[X - 0.13, 0.0042, BACK + 0.185], [X - 0.11, 0.0042, BACK + 0.3], [X - 0.135, 0.0042, BACK + 0.43], [X - 0.12, 0.0042, BACK + 0.53]]}
-        out={[[X - 0.06, 0.0042, BACK + 0.7], [X - 0.005, 0.0042, BACK + 0.74], [X + 0.012, -0.012, BACK + 0.76], [X + 0.014, -0.09, BACK + 0.78]]}
+        out={[[X - 0.06, 0.0042, BACK + 0.62], [X - 0.04, 0.0042, BACK + 0.35], [X - 0.04, 0.0042, BACK + 0.012]]}
+        socket="wall"
       />
       <Neon
         m={m}
@@ -965,7 +1027,8 @@ export function IsoRoom({ spots }: { spots: Spot[] }) {
         glow={[2.4, 2.45, 2.6]}
         walls={["left"]}
         cable={[[LEFT + 0.13, 0.0042, Z - 0.185], [LEFT + 0.15, 0.0042, Z - 0.3], [LEFT + 0.125, 0.0042, Z - 0.43], [LEFT + 0.11, 0.0042, Z - 0.53]]}
-        out={[[LEFT + 0.08, 0.0042, Z - 0.7], [LEFT + 0.05, 0.0042, Z - 0.74]]}
+        out={[[LEFT + 0.09, 0.0042, Z - 0.66], [LEFT + 0.08, 0.0042, Z - 0.74]]}
+        socket="floor"
       />
       {/* tube LED vertical à droite de la barre */}
       <mesh position={[0.82, 1.65, BACK + 0.025]} material={m.led}>

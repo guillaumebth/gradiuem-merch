@@ -12,6 +12,8 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber"
 import { useRef, useState } from "react"
 import * as THREE from "three"
 
+import { PLINTHS, STAGE } from "@/lib/iso"
+
 // z / y = centre de la planche sur la cloison, w = largeur (m), tilt = inclinaison (degrés)
 const POSTERS = [
   { src: "/v3/posters/radial.webp", ratio: 870 / 900, z: -1.28, y: 2.02, w: 0.42, tilt: 2 },
@@ -27,6 +29,9 @@ type PosterDef = (typeof POSTERS)[number]
 const G = 9.81
 const CLIP_X = 0.34 // position des pinces, en fraction de la largeur
 const ORIGIN = new THREE.Vector2()
+// néons verticaux au pied de la cloison (z de la scène), voir iso-room
+const NEON_BACK = -STAGE.z + STAGE.thick + 0.13
+const NEON_FRONT = STAGE.z - 0.13
 
 function Clip({ position }: { position: [number, number, number] }) {
   return (
@@ -46,7 +51,7 @@ function setCursor(c: string) {
   document.body.style.cursor = c
 }
 
-function Poster({ p, map, index }: { p: PosterDef; map: THREE.Texture; index: number }) {
+function Poster({ p, map, index, wallX }: { p: PosterDef; map: THREE.Texture; index: number; wallX: number }) {
   const w = p.w * 1.15
   const h = w * p.ratio
   const tilt = THREE.MathUtils.degToRad(p.tilt)
@@ -80,6 +85,30 @@ function Poster({ p, map, index }: { p: PosterDef; map: THREE.Texture; index: nu
   const pivot = new THREE.Vector2(w * CLIP_X, h / 2 - 0.006).rotateAround(ORIGIN, tilt)
   const floor = -p.y + 0.0015 + index * 0.0007 // décalées pour ne pas scintiller si elles se chevauchent
   const out = h / 2 + 0.03 // à plat, la feuille ne doit pas rentrer dans la cloison
+
+  // Où la feuille peut-elle se poser ? Repère : x local = −z de la scène, z local = distance à la vitre.
+  // Si un socle est devant elle, la place manque pour tomber à plat : elle glisse et reste adossée
+  // à la vitre, le bas posé au sol contre le socle.
+  const landing = (x: number, theta: number) => {
+    const half = (Math.abs(w * Math.cos(theta)) + Math.abs(h * Math.sin(theta))) / 2
+    const zc = p.z - x // position de la feuille le long du mur (z de la scène)
+    let gap = Infinity
+    for (const pl of PLINTHS) {
+      if (Math.abs(zc - pl.z) < pl.size / 2 + half + 0.01) gap = Math.min(gap, pl.x - pl.size / 2 - wallX - 0.015)
+    }
+    if (h + 0.03 <= gap) return { phi: -Math.PI / 2, z: out, y: floor, lean: false }
+    const sin = THREE.MathUtils.clamp((gap - 0.012) / h, 0.04, 1)
+    const a = Math.asin(sin)
+    return { phi: -a, z: 0.006 + (h / 2) * sin, y: floor + (h / 2) * Math.cos(a), lean: true }
+  }
+  // la glissade s'arrête avant les néons des coins (au pied de la cloison, aux deux bouts)
+  const clampX = (x: number, theta: number) => {
+    const half = (Math.abs(w * Math.cos(theta)) + Math.abs(h * Math.sin(theta))) / 2
+    const zMin = NEON_BACK + 0.07 + half
+    const zMax = NEON_FRONT - 0.07 - half
+    const zc = THREE.MathUtils.clamp(p.z - x, zMin, zMax)
+    return p.z - zc
+  }
 
   const fall = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
@@ -129,15 +158,21 @@ function Poster({ p, map, index }: { p: PosterDef; map: THREE.Texture; index: nu
       st.vel.x += (-0.35 - 2 * st.vel.x + flutter * 1.4) * dt
       st.pos.x += st.vel.x * dt
       st.pos.y += st.vel.y * dt
-      const progress = THREE.MathUtils.clamp((st.y0 - st.pos.y) / (st.y0 - floor), 0, 1)
+      st.pos.x = clampX(st.pos.x, st.theta)
+      const end = landing(st.pos.x, st.theta)
+      const progress = THREE.MathUtils.clamp((st.y0 - st.pos.y) / (st.y0 - end.y), 0, 1)
       const ease = THREE.MathUtils.smoothstep(progress, 0, 1)
-      st.pos.z = out * ease
-      st.phi = (-Math.PI / 2) * ease + Math.sin(st.t * 6.5 + st.seed) * 0.35 * (1 - ease)
+      st.pos.z = end.z * ease
+      // ondulations du papier, plus discrètes quand la place est comptée
+      const wobble = end.lean ? 0.12 : 0.35
+      st.phi = end.phi * ease + Math.sin(st.t * 6.5 + st.seed) * wobble * (1 - ease)
       st.omega *= Math.exp(-1.5 * dt)
       st.theta += (st.omega + Math.cos(st.t * 5 + st.seed) * 0.6 * (1 - ease)) * dt
-      if (st.pos.y <= floor) {
-        st.pos.y = floor
-        st.phi = -Math.PI / 2
+      if (st.pos.y <= end.y) {
+        st.pos.y = end.y
+        st.pos.z = end.z
+        st.phi = end.phi
+        if (end.lean) st.vel.x = 0 // adossée : elle ne glisse plus
         st.phase = "slide"
         st.t = 0
       }
@@ -145,7 +180,7 @@ function Poster({ p, map, index }: { p: PosterDef; map: THREE.Texture; index: nu
       // posée : un petit glissé sur le sol, puis plus rien
       st.vel.x *= Math.exp(-9 * dt)
       st.omega *= Math.exp(-9 * dt)
-      st.pos.x += st.vel.x * dt
+      st.pos.x = clampX(st.pos.x + st.vel.x * dt, st.theta)
       st.theta += st.omega * dt
       if (st.t > 0.4) st.phase = "down"
     }
@@ -206,7 +241,7 @@ export function LabPosters({ x }: { x: number }) {
     // la cloison regarde vers +x : on tourne les planches face à la pièce
     <group position={[x, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
       {POSTERS.map((p, i) => (
-        <Poster key={p.src} p={p} map={maps[i]} index={i} />
+        <Poster key={p.src} p={p} map={maps[i]} index={i} wallX={x} />
       ))}
     </group>
   )
