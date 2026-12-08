@@ -17,7 +17,7 @@ import { CAP_H, CASE_H, FEATURE, PLINTHS, RACK, STAGE, TABLE } from "@/lib/iso"
 
 import { blurShapesMaterial } from "./blur-shapes"
 import { LabPosters } from "./lab-posters"
-import { ReflectiveFloor } from "./reflective-floor"
+import { noReflect, ReflectiveFloor } from "./reflective-floor"
 import { SoundVitrine } from "./sound-vitrine"
 import { brushed, floorMarks, pedestalLabel, perforated, tableGlow } from "./iso-textures"
 import { noiseMaterial } from "./noise-material"
@@ -151,7 +151,7 @@ function FloorMarks() {
       }),
   )
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0016, 0]} receiveShadow material={material}>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0016, 0]} receiveShadow material={material} onUpdate={noReflect}>
       <planeGeometry args={[X * 2, Z * 2]} />
     </mesh>
   )
@@ -161,7 +161,7 @@ function Stage({ m }: { m: Mats }) {
   return (
     <group>
       {/* plateau de l'estrade : 4 cm */}
-      <mesh receiveShadow position={[0, -SLAB / 2, 0]} material={m.paint}>
+      <mesh receiveShadow position={[0, -SLAB / 2, 0]} material={m.paint} onUpdate={noReflect}>
         <boxGeometry args={[X * 2, SLAB, Z * 2]} />
       </mesh>
       {/* sol en résine gris clair, satiné : il reflète vraiment la pièce, de façon diffuse */}
@@ -282,6 +282,33 @@ function GlassWall({ m }: { m: Mats }) {
   )
 }
 
+// Halo coloré posé au sol (lumière d'un écran) : une tache gaussienne, ajoutée par-dessus le sol,
+// absente du reflet
+function FloorGlow({ color, x, z, width, depth, strength }: { color: string; x: number; z: number; width: number; depth: number; strength: number }) {
+  const [material] = useState(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: { uColor: { value: new THREE.Color(color) }, uStrength: { value: strength } },
+        vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+        fragmentShader: `uniform vec3 uColor; uniform float uStrength; varying vec2 vUv;
+          void main() {
+            vec2 p = (vUv - vec2(0.5, 0.75)) * vec2(2.0, 2.6); // plus intense côté mur
+            float a = exp(-dot(p, p) * 2.2);
+            gl_FragColor = vec4(uColor * a * uStrength, 1.0);
+          }`,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+  )
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.0022, z]} material={material} onUpdate={noReflect}>
+      <planeGeometry args={[width, depth]} />
+    </mesh>
+  )
+}
+
 // Boucle vidéo d'une planche animée, branchée sur l'écran d'un caisson. Avec le son, elle s'accélère.
 type Feed = { src: string; aspect: number; zoom: number; bg: number; tintMix: number }
 // zoom : on recadre sur le dessin (la vidéo a de grandes marges vides)
@@ -374,8 +401,6 @@ function Lightbox({
         </>
       )}
       <group position={position}>
-        {/* la lumière de l'écran, projetée devant lui (sol, objets proches) */}
-        <rectAreaLight args={[tint, 1.6, w - f * 2, h - f * 2]} position={[0, 0, d / 2 + 0.01]} rotation={[0, Math.PI, 0]} />
         {/* face lumineuse, en retrait derrière la lèvre du cadre */}
         <mesh ref={face} position={[0, 0, d / 2 - 0.012]} material={screen}>
           <planeGeometry args={[w - f * 2, h - f * 2]} />
@@ -438,6 +463,8 @@ function Lightbox({
           <circleGeometry args={[0.0022, 12]} />
         </mesh>
       </group>
+      {/* la lumière de l'écran au sol, devant lui : un halo peint, doux, sans bord net */}
+      <FloorGlow color={tint} x={position[0]} z={z + 0.55} width={w * 1.9} depth={1.1} strength={0.22 * Math.min(1, w * h * 2.2)} />
     </group>
   )
 }
@@ -695,12 +722,11 @@ function Neon({
   const len = 2.15
   const y0 = 0.1
   // De temps en temps (toutes les 8 à 25 s), le tube grésille : une rafale de micro-coupures
-  // pendant moins d'une seconde, comme un starter fatigué. Tout suit : tube, gaine, lumière, halo.
+  // pendant moins d'une seconde, comme un starter fatigué. Tout suit : tube, gaine, halo sur les murs.
   const level = useRef(1)
   const flick = useRef({ next: 4 + (Math.abs(x * 7.3 + z * 3.1) % 1) * 14, until: 0, hold: 0 }) // premier grésillement décalé d'un néon à l'autre
   const core = useRef<THREE.Mesh>(null)
   const sleeve = useRef<THREE.Mesh>(null)
-  const light = useRef<THREE.RectAreaLight>(null)
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
     const f = flick.current
@@ -723,7 +749,6 @@ function Neon({
     if (coreMat instanceof THREE.MeshBasicMaterial) coreMat.color.setRGB(glow[0] * target, glow[1] * target, glow[2] * target)
     const sleeveMat = sleeve.current?.material
     if (sleeveMat instanceof THREE.MeshBasicMaterial) sleeveMat.opacity = 0.55 * (0.3 + 0.7 * target)
-    if (light.current) light.current.intensity = 5 * target
   })
   return (
     <group>
@@ -741,13 +766,6 @@ function Neon({
             <cylinderGeometry args={[0.017, 0.017, 0.05, 16]} />
           </mesh>
         ))}
-        {/* la lumière du tube, tournée vers le centre de la pièce */}
-        <rectAreaLight
-          ref={light}
-          args={[color, 5, 0.03, len]}
-          position={[0, y0 + len / 2, 0]}
-          rotation={[0, Math.atan2(x, z), 0]}
-        />
         {/* tube : cœur lumineux dans une gaine dépolie */}
         <mesh ref={core} position={[0, y0 + len / 2, 0]}>
           <cylinderGeometry args={[0.008, 0.008, len - 0.05, 12]} />

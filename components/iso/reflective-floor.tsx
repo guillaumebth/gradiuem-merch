@@ -7,13 +7,17 @@
 // à basse résolution, puis le sol la lit à l'endroit exact du pixel, floutée et atténuée :
 // le reflet reste doux et diffus, comme sur une résine, et ne coûte qu'un petit rendu de plus.
 
-import { useFrame } from "@react-three/fiber"
+import { useFrame, useThree } from "@react-three/fiber"
 import { useEffect, useRef, useState } from "react"
 import * as THREE from "three"
 
 const SCALE = 0.35 // résolution du reflet, en fraction de l'écran
 const SIZE = new THREE.Vector2()
-const BELOW = new THREE.Plane(new THREE.Vector3(0, -1, 0), -0.0025) // ne garde que ce qui passe sous le sol (sans la signalétique)
+// Calque des objets absents du reflet : le plateau sous le sol (retourné, il boucherait tout),
+// la signalétique, et la wave en verre (son verre demande un rendu de plus, invisible dans le reflet).
+// Plus rapide qu'un plan de coupe, qui obligeait chaque matériau à changer de version à chaque image.
+export const NO_REFLECT = 3
+export const noReflect = (o: THREE.Object3D) => o.layers.set(NO_REFLECT)
 
 export function ReflectiveFloor({ width, depth, strength = 0.16 }: { width: number; depth: number; strength?: number }) {
   const floor = useRef<THREE.Mesh>(null)
@@ -51,10 +55,18 @@ export function ReflectiveFloor({ width, depth, strength = 0.16 }: { width: numb
     return m
   })
   useEffect(() => () => target.dispose(), [target])
+  const camera = useThree((st) => st.camera)
+  useEffect(() => {
+    camera.layers.enable(NO_REFLECT)
+  }, [camera])
 
+  // le reflet est flou : le recalculer une image sur deux ne se voit pas, et divise son coût par deux
+  const tick = useRef(0)
   useFrame(({ gl, scene, camera }) => {
     const mesh = floor.current
     if (!mesh) return
+    tick.current++
+    if (tick.current % 2 === 1 && target.width > 16) return
     const size = gl.getDrawingBufferSize(SIZE)
     uniforms.current.uRes.value.copy(size)
     const w = Math.max(16, Math.round(size.x * SCALE))
@@ -64,8 +76,7 @@ export function ReflectiveFloor({ width, depth, strength = 0.16 }: { width: numb
     // la scène retournée sous le sol, sans le sol lui-même ni recalcul des ombres
     const shadowUpdate = gl.shadowMap.needsUpdate
     gl.shadowMap.needsUpdate = false
-    const planes = gl.clippingPlanes
-    gl.clippingPlanes = [BELOW]
+    camera.layers.disable(NO_REFLECT)
     mesh.visible = false
     scene.scale.y = -1
     scene.updateMatrixWorld()
@@ -76,7 +87,7 @@ export function ReflectiveFloor({ width, depth, strength = 0.16 }: { width: numb
     scene.scale.y = 1
     scene.updateMatrixWorld()
     mesh.visible = true
-    gl.clippingPlanes = planes
+    camera.layers.enable(NO_REFLECT)
     gl.shadowMap.needsUpdate = shadowUpdate
   })
 

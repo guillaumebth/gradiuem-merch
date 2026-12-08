@@ -7,6 +7,8 @@ import { useFrame } from "@react-three/fiber"
 import { useRef, useState } from "react"
 import * as THREE from "three"
 
+import { noReflect } from "./reflective-floor"
+
 import waveform from "@/lib/waveform.json"
 
 import { soundLevel, soundTime } from "./iso-sound"
@@ -154,7 +156,7 @@ function Wave() {
 
   return (
     <group>
-      <mesh geometry={geometry} material={material} frustumCulled={false} />
+      <mesh geometry={geometry} material={material} frustumCulled={false} onUpdate={noReflect} />
       {/* le fil lumineux qui traverse l'onde */}
       <mesh rotation={[0, 0, Math.PI / 2]}>
         <cylinderGeometry args={[0.0016, 0.0016, LENGTH + 0.08, 8]} />

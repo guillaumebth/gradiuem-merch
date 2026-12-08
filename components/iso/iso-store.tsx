@@ -4,13 +4,12 @@
 // se rapproche et la fiche produit (vraies photos) s'ouvre.
 
 import { ContactShadows, Environment, Lightformer, PerformanceMonitor, SoftShadows, useProgress } from "@react-three/drei"
-import { Canvas, useFrame } from "@react-three/fiber"
+import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { Bloom, EffectComposer, N8AO, Noise, ToneMapping } from "@react-three/postprocessing"
 import { BlendFunction, ToneMappingMode } from "postprocessing"
 import Image from "next/image"
 import { Suspense, useEffect, useRef, useState } from "react"
 import * as THREE from "three"
-import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js"
 
 import { items, PLINTHS, RACK, STAGE, TABLE } from "@/lib/iso"
 
@@ -22,8 +21,7 @@ import { GLASS_DARK, ProductSheet } from "./product-sheet"
 
 const BG = "#e8eaed"
 
-// les écrans et les néons éclairent la pièce avec de vraies lumières surfaciques
-if (typeof window !== "undefined") RectAreaLightUniformsLib.init()
+
 
 // Projecteurs sur l'ossature du plafond : position du projecteur → point visé
 const TRACK_Y = STAGE.wall - 0.09
@@ -131,13 +129,32 @@ function Lights() {
       {/* ombres de contact au sol, calculées une fois : sombres et nettes là où les pieds touchent,
           qui s'étalent et s'adoucissent en s'éloignant (comme sous un plafond lumineux). Recalculées
           en continu à basse résolution : léger, et toujours juste même si la scène finit de charger */}
-      <ContactShadows position={[0, 0.003, 0]} scale={[STAGE.x * 2, STAGE.z * 2]} resolution={512} far={1.1} blur={2.2} opacity={0.8} color="#2e3440" frames={Infinity} />
+
     </>
   )
 }
 
 // Optimisation : les ombres ne sont recalculées que quand quelque chose bouge (survol du tee,
 // chargement), pas à chaque image. Le reste du temps on réutilise la dernière carte d'ombres.
+// 60 images par seconde au plus (les écrans 120 Hz des Mac doublaient le travail, sans rien de
+// visible en plus) ; et plus rien quand la fiche produit est ouverte (la scène est floutée derrière)
+function FrameCap({ paused }: { paused: boolean }) {
+  const invalidate = useThree((st) => st.invalidate)
+  useEffect(() => {
+    if (paused) return
+    let last = 0
+    let id = requestAnimationFrame(function tick(now) {
+      if (now - last >= 1000 / 60 - 2) {
+        last = now
+        invalidate()
+      }
+      id = requestAnimationFrame(tick)
+    })
+    return () => cancelAnimationFrame(id)
+  }, [paused, invalidate])
+  return null
+}
+
 function ShadowCache({ dirty }: { dirty: string }) {
   const until = useRef(0)
   useEffect(() => {
@@ -234,19 +251,40 @@ export function IsoStore() {
     <main className="fixed inset-0 bg-[#e8eaed]">
       <Canvas
         orthographic
+        frameloop="demand"
         dpr={dpr}
         camera={{ position: [10, 8, 10], zoom: 100, near: 0.1, far: 80 }}
         gl={{ antialias: true }}
+        // le verre de la wave fait rendre toute la pièce une 2e fois, derrière elle : à pleine
+        // résolution c'était 80 % du coût de chaque image. Elle est petite et ne laisse voir qu'un
+        // fond flou : un quart de la résolution suffit, sans différence visible
+        onCreated={({ gl }) => {
+          gl.transmissionResolutionScale = 0.25
+        }}
         shadows
         onPointerMissed={() => setSelected(null)}
       >
         <color attach="background" args={[BG]} />
         {/* si la machine peine, on baisse la résolution du rendu */}
-        <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.5)} />
+        <FrameCap paused={sheetOpen} />
+        {/* si la machine peine vraiment, on baisse un peu la résolution (jamais sous 1,25 : en dessous c'est flou) */}
+        <PerformanceMonitor onDecline={() => setDpr(1.25)} onIncline={() => setDpr(1.5)} />
         <ShadowCache dirty={`${hovered}|${selected}|${ready}|${progress}`} />
         <SoftShadows size={28} samples={10} focus={0.35} />
         <Suspense fallback={null}>
           <Lights />
+          {/* recalculées sur 40 images quand quelque chose change (chargement, survol), puis figées */}
+          <ContactShadows
+            key={`${hovered}|${ready}`}
+            position={[0, 0.003, 0]}
+            scale={[STAGE.x * 2, STAGE.z * 2]}
+            resolution={512}
+            far={1.1}
+            blur={2.2}
+            opacity={0.8}
+            color="#2e3440"
+            frames={40}
+          />
           <IsoRoom spots={SPOTS} />
           {items.map((it) => (
             <IsoItem
