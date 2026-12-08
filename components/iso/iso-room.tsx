@@ -17,7 +17,7 @@ import { CAP_H, CASE_H, FEATURE, PLINTHS, RACK, STAGE, TABLE } from "@/lib/iso"
 import { blurShapesMaterial } from "./blur-shapes"
 import { LabPosters } from "./lab-posters"
 import { SoundVitrine } from "./sound-vitrine"
-import { pedestalLabel, perforated, tableGlow } from "./iso-textures"
+import { brushed, pedestalLabel, perforated, tableGlow } from "./iso-textures"
 import { noiseMaterial } from "./noise-material"
 import { soundLevel } from "./iso-sound"
 
@@ -31,6 +31,7 @@ export type Spot = { from: [number, number, number]; to: [number, number, number
 type Mats = ReturnType<typeof makeMaterials>
 
 function makeMaterials() {
+  const grain = brushed()
   return {
     // alu brossé des grands panneaux : stries, reflets étirés
     // alu satiné des grands panneaux : lisse, reflets doux (comme le mur des refs)
@@ -39,7 +40,10 @@ function makeMaterials() {
     // profilés alu anodisé (cadres, montants, ossature)
     // alu satiné, sans stries (socles)
     satin: new THREE.MeshStandardMaterial({ color: "#eceef1", metalness: 0.75, roughness: 0.28, envMapIntensity: 1.25 }),
-    alu: new THREE.MeshStandardMaterial({ color: "#e2e6eb", metalness: 0.9, roughness: 0.27, envMapIntensity: 1.6 }),
+    alu: new THREE.MeshStandardMaterial({ color: "#e4e8ec", metalness: 0.88, roughness: 0.34, roughnessMap: grain, envMapIntensity: 1.5 }),
+    // joint caoutchouc noir autour des faces lumineuses, fond de caisson en tôle laquée gris foncé
+    gasket: new THREE.MeshStandardMaterial({ color: "#16171a", roughness: 0.75 }),
+    tray: new THREE.MeshStandardMaterial({ color: "#8d9299", metalness: 0.5, roughness: 0.5, envMapIntensity: 1 }),
     chrome: new THREE.MeshStandardMaterial({ color: "#f4f5f7", metalness: 1, roughness: 0.05, envMapIntensity: 1.6 }),
     dark: new THREE.MeshStandardMaterial({ color: "#3a3e44", metalness: 0.6, roughness: 0.5 }),
     paint: new THREE.MeshStandardMaterial({ color: "#f3f4f6", roughness: 0.8, envMapIntensity: 0.7 }),
@@ -70,9 +74,7 @@ function Bar({ from, to, size = 0.04, mat }: { from: [number, number, number]; t
   const len = a.distanceTo(b)
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())
   return (
-    <mesh castShadow receiveShadow position={mid} quaternion={q} material={mat}>
-      <boxGeometry args={[size, len, size]} />
-    </mesh>
+    <RoundedBox castShadow receiveShadow args={[size, len, size]} radius={Math.min(0.004, size * 0.12)} smoothness={2} position={mid} quaternion={q} material={mat} />
   )
 }
 
@@ -223,22 +225,66 @@ function Lightbox({
         </>
       )}
       <group position={position}>
-        {/* face lumineuse */}
-        <mesh ref={face} position={[0, 0, d / 2 - 0.006]} material={screen}>
+        {/* face lumineuse, en retrait derrière la lèvre du cadre */}
+        <mesh ref={face} position={[0, 0, d / 2 - 0.012]} material={screen}>
           <planeGeometry args={[w - f * 2, h - f * 2]} />
         </mesh>
-        {/* cadre */}
-        <mesh castShadow position={[0, h / 2 - f / 2, 0]} material={m.alu}>
-          <boxGeometry args={[w, f, d]} />
+        {/* joint caoutchouc entre la face et le cadre */}
+        {[
+          [0, h / 2 - f - 0.003, w - f * 2, 0.006],
+          [0, -h / 2 + f + 0.003, w - f * 2, 0.006],
+        ].map(([x, y, sw, sh], i) => (
+          <mesh key={`gh${i}`} position={[x, y, d / 2 - 0.011]} material={m.gasket}>
+            <boxGeometry args={[sw, sh, 0.004]} />
+          </mesh>
+        ))}
+        {[-1, 1].map((s) => (
+          <mesh key={`gv${s}`} position={[s * (w / 2 - f - 0.003), 0, d / 2 - 0.011]} material={m.gasket}>
+            <boxGeometry args={[0.006, h - f * 2, 0.004]} />
+          </mesh>
+        ))}
+        {/* cadre en profilé alu, arêtes adoucies qui accrochent la lumière */}
+        <RoundedBox castShadow args={[w, f, d]} radius={0.005} smoothness={3} position={[0, h / 2 - f / 2, 0]} material={m.alu} />
+        <RoundedBox castShadow args={[w, f, d]} radius={0.005} smoothness={3} position={[0, -h / 2 + f / 2, 0]} material={m.alu} />
+        <RoundedBox castShadow args={[f, h - f * 2 + 0.002, d]} radius={0.005} smoothness={3} position={[-w / 2 + f / 2, 0, 0]} material={m.alu} />
+        <RoundedBox castShadow args={[f, h - f * 2 + 0.002, d]} radius={0.005} smoothness={3} position={[w / 2 - f / 2, 0, 0]} material={m.alu} />
+        {/* filet d'ombre entre les profilés (onglets) */}
+        {[-1, 1].flatMap((sx) =>
+          [-1, 1].map((sy) => (
+            <mesh key={`j${sx}${sy}`} position={[sx * (w / 2 - f / 2), sy * (h / 2 - f), d / 2 + 0.0004]} material={m.gasket}>
+              <boxGeometry args={[f - 0.004, 0.0012, 0.0008]} />
+            </mesh>
+          )),
+        )}
+        {/* caisson arrière en tôle, plus étroit que le cadre */}
+        <mesh castShadow position={[0, 0, -d / 2 - 0.018]} material={m.tray}>
+          <boxGeometry args={[w - 0.05, h - 0.05, 0.036]} />
         </mesh>
-        <mesh castShadow position={[0, -h / 2 + f / 2, 0]} material={m.alu}>
-          <boxGeometry args={[w, f, d]} />
+        {/* pattes de fixation vers le mur / le montant */}
+        {[-1, 1].map((s) => (
+          <mesh key={`b${s}`} castShadow position={[0, s * (h / 2 - 0.07), -d / 2 - 0.05]} material={m.lampDark}>
+            <boxGeometry args={[w * 0.5, 0.022, 0.03]} />
+          </mesh>
+        ))}
+        {/* vis de façade aux coins */}
+        {[-1, 1].flatMap((sx) =>
+          [-1, 1].map((sy) => (
+            <mesh
+              key={`v${sx}${sy}`}
+              position={[sx * (w / 2 - f / 2), sy * (h / 2 - f / 2), d / 2 + 0.0008]}
+              rotation={[Math.PI / 2, 0, 0]}
+              material={m.chrome}
+            >
+              <cylinderGeometry args={[0.0035, 0.0035, 0.0016, 12]} />
+            </mesh>
+          )),
+        )}
+        {/* petite plaque et voyant d'état sur la traverse basse */}
+        <mesh position={[w / 2 - f - 0.05, -h / 2 + f / 2, d / 2 + 0.0006]} material={m.gasket}>
+          <boxGeometry args={[0.05, 0.011, 0.001]} />
         </mesh>
-        <mesh castShadow position={[-w / 2 + f / 2, 0, 0]} material={m.alu}>
-          <boxGeometry args={[f, h, d]} />
-        </mesh>
-        <mesh castShadow position={[w / 2 - f / 2, 0, 0]} material={m.alu}>
-          <boxGeometry args={[f, h, d]} />
+        <mesh position={[w / 2 - f - 0.012, -h / 2 + f / 2, d / 2 + 0.0012]} material={m.led}>
+          <circleGeometry args={[0.0022, 12]} />
         </mesh>
       </group>
     </group>

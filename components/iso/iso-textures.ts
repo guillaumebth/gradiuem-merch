@@ -93,3 +93,30 @@ export function pedestalLabel(n: string) {
   void document.fonts?.load('56px "Favorit Store"').then(draw)
   return t
 }
+
+// Alu brossé : fines stries dans le sens de la longueur, en carte de rugosité (gris moyen = rugosité
+// du matériau, stries plus claires = plus mat). Les reflets se cassent le long du profilé au lieu
+// d'être un aplat.
+export function brushed() {
+  const W = 512
+  const Hh = 64
+  const { c, ctx } = canvas(W, Hh)
+  ctx.fillStyle = "#b4b4b4"
+  ctx.fillRect(0, 0, W, Hh)
+  let seed = 7
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+  for (let i = 0; i < 900; i++) {
+    const y = rnd() * Hh
+    const v = Math.round(150 + rnd() * 90)
+    ctx.fillStyle = `rgba(${v},${v},${v},${0.25 + rnd() * 0.35})`
+    ctx.fillRect(rnd() * W - 60, y, 60 + rnd() * 380, 0.6 + rnd() * 0.8)
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(1, 3)
+  t.anisotropy = 4
+  return t
+}
