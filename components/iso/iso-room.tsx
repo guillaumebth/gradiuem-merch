@@ -19,7 +19,7 @@ import { blurShapesMaterial } from "./blur-shapes"
 import { LabPosters } from "./lab-posters"
 import { ReflectiveFloor } from "./reflective-floor"
 import { SoundVitrine } from "./sound-vitrine"
-import { brushed, pedestalLabel, perforated, tableGlow } from "./iso-textures"
+import { brushed, floorMarks, pedestalLabel, perforated, tableGlow } from "./iso-textures"
 import { noiseMaterial } from "./noise-material"
 import { soundLevel } from "./iso-sound"
 
@@ -133,6 +133,30 @@ function SlotPost({ x, z, height, m, size = 0.045 }: { x: number; z: number; hei
   )
 }
 
+// Signalétique au sol, imprimée comme un adhésif mat (voir floorMarks)
+function FloorMarks() {
+  const [material] = useState(
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: floorMarks(X, Z, PLINTHS, [
+          { x: PLINTHS[0].x + 0.38, z: Z - 0.48, title: "ZONE 01 / ARCHIVE", sub: "GR-ARCHIVE 01—03 · COMING SOON" },
+          { x: -0.78, z: RACK.z + 0.36, title: "ZONE 02 / GR-TEE", sub: "SOUND, MADE WEARABLE." },
+          { x: TABLE.x - 0.42, z: TABLE.z + TABLE.d / 2 + 0.5, title: "ZONE 03 / TABLE", sub: "LAB OBJECTS · SOON" },
+        ]),
+        transparent: true,
+        roughness: 0.7,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }),
+  )
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0016, 0]} receiveShadow material={material}>
+      <planeGeometry args={[X * 2, Z * 2]} />
+    </mesh>
+  )
+}
+
 function Stage({ m }: { m: Mats }) {
   return (
     <group>
@@ -142,6 +166,7 @@ function Stage({ m }: { m: Mats }) {
       </mesh>
       {/* sol en résine gris clair, satiné : il reflète vraiment la pièce, de façon diffuse */}
       <ReflectiveFloor width={X * 2} depth={Z * 2} />
+      <FloorMarks />
       {/* filet LED sur la tranche, côtés visibles */}
       <mesh position={[X + 0.001, -SLAB / 2, 0]} material={m.led}>
         <boxGeometry args={[0.002, 0.006, Z * 2]} />
@@ -257,14 +282,42 @@ function GlassWall({ m }: { m: Mats }) {
   )
 }
 
-// Caisson lumineux : cadre en alu profond, face en image floue rétroéclairée, accroché à un montant
+// Boucle vidéo d'une planche animée, branchée sur l'écran d'un caisson. Avec le son, elle s'accélère.
+type Feed = { src: string; aspect: number; zoom: number; bg: number; tintMix: number }
+// zoom : on recadre sur le dessin (la vidéo a de grandes marges vides)
+const GABOR: Feed = { src: "/store/gabor-loop.mp4", aspect: 1920 / 1080, zoom: 1.75, bg: 0.925, tintMix: 1 }
+const SPIRAL: Feed = { src: "/store/spiral-loop.mp4", aspect: 1080 / 1350, zoom: 1.25, bg: 0.915, tintMix: 0 }
+
+// la vidéo et sa texture, branchées sur le matériau de l'écran dès sa création
+function screenMaterial(tint: string, aspect: number, feed?: Feed) {
+  const material = noiseMaterial(tint, aspect, feed ? 0 : 1)
+  if (!feed) return { material, video: null }
+  const video = document.createElement("video")
+  video.src = feed.src
+  video.muted = true
+  video.loop = true
+  video.playsInline = true
+  video.crossOrigin = "anonymous"
+  void video.play().catch(() => {})
+  const texture = new THREE.VideoTexture(video)
+  texture.colorSpace = THREE.SRGBColorSpace
+  const u = material.uniforms
+  u.uVideo.value = texture
+  u.uVideoAspect.value = feed.aspect
+  u.uZoom.value = feed.zoom
+  u.uBg.value = feed.bg
+  u.uTintMix.value = feed.tintMix
+  return { material, video }
+}
+
+// Caisson lumineux : cadre en alu profond, face qui joue une planche animée, accroché à un montant
 function Lightbox({
   m,
   position,
   size,
   seed,
   tint,
-  mode,
+  feed,
   post,
 }: {
   m: Mats
@@ -272,10 +325,17 @@ function Lightbox({
   size: [number, number]
   seed: number
   tint: string // bleu ou rouge des illustrations
-  mode: 0 | 1 | 2 // type de bruit (voir noise-material.ts)
+  feed?: Feed // une planche animée en vidéo ; sinon la planche de Lissajous tracée en direct
   post?: number // x du montant (sol → haut du mur), derrière le caisson
 }) {
-  const [screen] = useState(() => noiseMaterial(tint, seed, size[0] / size[1], mode))
+  const [{ material: screen, video }] = useState(() => screenMaterial(tint, size[0] / size[1], feed))
+  // la planche animée s'accélère avec le son
+  const player = useRef(video)
+  const rate = useRef(1)
+  useEffect(() => {
+    const v = player.current
+    return () => v?.pause()
+  }, [])
   const face = useRef<THREE.Mesh>(null)
   // le bruit coule ; quand le son joue, il accélère et s'intensifie avec le volume
   const phase = useRef(seed)
@@ -286,6 +346,11 @@ function Lightbox({
     phase.current += Math.min(delta, 0.1) * (1 + level * 5)
     mat.uniforms.uTime.value = phase.current
     mat.uniforms.uLevel.value = level
+    const goal = 1 + level * 0.9
+    if (player.current && Math.abs(goal - rate.current) > 0.08) {
+      rate.current = goal
+      player.current.playbackRate = goal
+    }
   })
   const [w, h] = size
   const d = 0.08
@@ -549,7 +614,9 @@ function Wash({
   width,
   height,
   tube = 0.5,
+  level,
 }: {
+  level?: React.RefObject<number> // intensité du néon (grésillement), 1 = normal
   color: string
   position: [number, number, number]
   rotation: number
@@ -560,15 +627,15 @@ function Wash({
   const [material] = useState(
     () =>
       new THREE.ShaderMaterial({
-        uniforms: { uColor: { value: new THREE.Color(color) }, uTube: { value: tube }, uWidth: { value: width } },
+        uniforms: { uColor: { value: new THREE.Color(color) }, uTube: { value: tube }, uWidth: { value: width }, uLevel: { value: 1 } },
         vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-        fragmentShader: `uniform vec3 uColor; uniform float uTube; uniform float uWidth; varying vec2 vUv;
+        fragmentShader: `uniform vec3 uColor; uniform float uTube; uniform float uWidth; uniform float uLevel; varying vec2 vUv;
           void main() {
             float x = (vUv.x - uTube) * uWidth / 0.55;
             float y = (vUv.y - 0.5) * 2.0;
             float a = exp(-x * x * 9.0) * 0.75 + exp(-x * x * 60.0) * 0.5; // large halo + cœur plus net
             a *= smoothstep(1.0, 0.55, abs(y));
-            gl_FragColor = vec4(uColor * a * 0.42, 1.0);
+            gl_FragColor = vec4(uColor * a * 0.42 * uLevel, 1.0);
           }`,
         transparent: true,
         blending: THREE.AdditiveBlending,
@@ -576,8 +643,13 @@ function Wash({
         toneMapped: false,
       }),
   )
+  const mesh = useRef<THREE.Mesh>(null)
+  useFrame(() => {
+    const mat = mesh.current?.material
+    if (level && mat instanceof THREE.ShaderMaterial) mat.uniforms.uLevel.value = level.current
+  })
   return (
-    <mesh position={position} rotation={[0, rotation, 0]} material={material}>
+    <mesh ref={mesh} position={position} rotation={[0, rotation, 0]} material={material}>
       <planeGeometry args={[width, height]} />
     </mesh>
   )
@@ -609,6 +681,37 @@ function Neon({
 }) {
   const len = 2.15
   const y0 = 0.1
+  // De temps en temps (toutes les 8 à 25 s), le tube grésille : une rafale de micro-coupures
+  // pendant moins d'une seconde, comme un starter fatigué. Tout suit : tube, gaine, lumière, halo.
+  const level = useRef(1)
+  const flick = useRef({ next: 4 + (Math.abs(x * 7.3 + z * 3.1) % 1) * 14, until: 0, hold: 0 }) // premier grésillement décalé d'un néon à l'autre
+  const core = useRef<THREE.Mesh>(null)
+  const sleeve = useRef<THREE.Mesh>(null)
+  const light = useRef<THREE.RectAreaLight>(null)
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    const f = flick.current
+    if (t > f.next) {
+      f.until = t + 0.35 + Math.random() * 0.7
+      f.next = t + 8 + Math.random() * 17
+    }
+    let target = 1
+    if (t < f.until) {
+      // nouvelle valeur toutes les 30 à 90 ms : allumé, à moitié, ou presque éteint
+      if (t > f.hold) {
+        const r = Math.random()
+        level.current = r < 0.35 ? 0.08 : r < 0.55 ? 0.5 : 1
+        f.hold = t + 0.03 + Math.random() * 0.06
+      }
+      target = level.current
+    }
+    level.current = target
+    const coreMat = core.current?.material
+    if (coreMat instanceof THREE.MeshBasicMaterial) coreMat.color.setRGB(glow[0] * target, glow[1] * target, glow[2] * target)
+    const sleeveMat = sleeve.current?.material
+    if (sleeveMat instanceof THREE.MeshBasicMaterial) sleeveMat.opacity = 0.55 * (0.3 + 0.7 * target)
+    if (light.current) light.current.intensity = 5 * target
+  })
   return (
     <group>
       <group position={[x, 0, z]}>
@@ -627,16 +730,17 @@ function Neon({
         ))}
         {/* la lumière du tube, tournée vers le centre de la pièce */}
         <rectAreaLight
+          ref={light}
           args={[color, 5, 0.03, len]}
           position={[0, y0 + len / 2, 0]}
           rotation={[0, Math.atan2(x, z), 0]}
         />
         {/* tube : cœur lumineux dans une gaine dépolie */}
-        <mesh position={[0, y0 + len / 2, 0]}>
+        <mesh ref={core} position={[0, y0 + len / 2, 0]}>
           <cylinderGeometry args={[0.008, 0.008, len - 0.05, 12]} />
           <meshBasicMaterial color={glow} toneMapped={false} />
         </mesh>
-        <mesh position={[0, y0 + len / 2, 0]}>
+        <mesh ref={sleeve} position={[0, y0 + len / 2, 0]}>
           <cylinderGeometry args={[0.0135, 0.0135, len - 0.05, 20, 1, true]} />
           <meshBasicMaterial color={glow.map((c) => c * 0.55) as [number, number, number]} transparent opacity={0.55} toneMapped={false} depthWrite={false} />
         </mesh>
@@ -649,14 +753,14 @@ function Neon({
           const x0 = Math.max(x - reach, -X)
           const x1 = Math.min(x + reach, X)
           return (
-            <Wash key={w} color={color} position={[(x0 + x1) / 2, y0 + len / 2, BACK + 0.0095]} rotation={0} width={x1 - x0} height={len + 0.5} tube={(x - x0) / (x1 - x0)} />
+            <Wash key={w} level={level} color={color} position={[(x0 + x1) / 2, y0 + len / 2, BACK + 0.0095]} rotation={0} width={x1 - x0} height={len + 0.5} tube={(x - x0) / (x1 - x0)} />
           )
         }
         // mur de gauche : le plan est tourné, sa largeur va de +z vers −z
         const z1 = Math.min(z + reach, Z)
         const z0 = Math.max(z - reach, -Z)
         return (
-          <Wash key={w} color={color} position={[LEFT + 0.036, y0 + len / 2, (z0 + z1) / 2]} rotation={Math.PI / 2} width={z1 - z0} height={len + 0.5} tube={(z1 - z) / (z1 - z0)} />
+          <Wash key={w} level={level} color={color} position={[LEFT + 0.036, y0 + len / 2, (z0 + z1) / 2]} rotation={Math.PI / 2} width={z1 - z0} height={len + 0.5} tube={(z1 - z) / (z1 - z0)} />
         )
       })}
       <Cable m={m} points={cable} out={out} socket={socket} />
@@ -964,10 +1068,10 @@ export function IsoRoom({ spots }: { spots: Spot[] }) {
       <Stage m={m} />
       <BackWall m={m} />
       <GlassWall m={m} />
-      <Lightbox m={m} position={[-1.3, 1.95, BACK + 0.16]} size={[0.95, 0.66]} seed={3} tint="#0037ff" mode={0} post={-1.55} />
-      <Lightbox m={m} position={[-1.15, 0.62, BACK + 0.16]} size={[0.62, 0.66]} seed={11} tint="#ff1a1a" mode={1} />
+      <Lightbox m={m} position={[-1.3, 1.95, BACK + 0.16]} size={[0.95, 0.66]} seed={3} tint="#0037ff" feed={GABOR} post={-1.55} />
+      <Lightbox m={m} position={[-1.15, 0.62, BACK + 0.16]} size={[0.62, 0.66]} seed={11} tint="#ff1a1a" />
       {/* écran de droite, abaissé : la vitrine du son est accrochée au-dessus */}
-      <Lightbox m={m} position={[1.32, 1.22, BACK + 0.16]} size={[0.64, 0.94]} seed={29} tint="#0037ff" mode={2} />
+      <Lightbox m={m} position={[1.32, 1.22, BACK + 0.16]} size={[0.64, 0.94]} seed={29} tint="#ff1a1a" feed={SPIRAL} />
       {/* vitrine murale : le son Gradium en forme 3D */}
       <SoundVitrine position={[1.38, 2.07, BACK + 0.008]} />
       <Cable

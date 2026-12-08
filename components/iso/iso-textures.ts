@@ -120,3 +120,144 @@ export function brushed() {
   t.anisotropy = 4
   return t
 }
+
+// Signalétique de labo au sol, comme sur les planches scientifiques : marquages d'angle autour des
+// socles, cote de l'alignement, repères en croix, noms de zones, échelle. Une seule texture
+// transparente posée sur tout le sol.
+// Repère : (x, z) de la scène en mètres ; le haut de la texture est le fond de la pièce (z = −Z).
+export function floorMarks(
+  X: number,
+  Z: number,
+  plinths: readonly { x: number; z: number; size: number; label: string }[],
+  zones: { x: number; z: number; title: string; sub: string }[],
+) {
+  const PPM = 480 // pixels par mètre
+  const W = Math.round(X * 2 * PPM)
+  const H = Math.round(Z * 2 * PPM)
+  const { c, ctx } = canvas(W, H)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  const px = (x: number) => (x + X) * PPM
+  const pz = (z: number) => (z + Z) * PPM
+  const m = (v: number) => v * PPM
+  const mono = () => {
+    const v = getComputedStyle(document.documentElement).getPropertyValue("--font-plex-mono-src").trim()
+    return v || "ui-monospace, monospace"
+  }
+  const draw = () => {
+    ctx.clearRect(0, 0, W, H)
+    const ink = "rgba(30,34,40,0.78)"
+    const faint = "rgba(30,34,40,0.3)"
+    ctx.strokeStyle = ink
+    ctx.fillStyle = ink
+    ctx.lineCap = "square"
+    const fav = (s: number) => `${m(s)}px "Favorit Store", "Helvetica Neue", Arial, sans-serif`
+    const mon = (s: number) => `${m(s)}px ${mono()}`
+
+    // trame de petites croix tous les 50 cm, comme une grille de planche
+    ctx.strokeStyle = faint
+    ctx.lineWidth = m(0.003)
+    for (let x = -X + 0.5; x < X - 0.2; x += 0.5) {
+      for (let z = -Z + 0.5; z < Z - 0.2; z += 0.5) {
+        ctx.beginPath()
+        ctx.moveTo(px(x) - m(0.02), pz(z))
+        ctx.lineTo(px(x) + m(0.02), pz(z))
+        ctx.moveTo(px(x), pz(z) - m(0.02))
+        ctx.lineTo(px(x), pz(z) + m(0.02))
+        ctx.stroke()
+      }
+    }
+
+    // marquages d'angle autour de chaque socle (adhésif), et son numéro devant
+    ctx.strokeStyle = ink
+    ctx.lineWidth = m(0.008)
+    for (const p of plinths) {
+      const h = p.size / 2 + 0.05
+      const l = 0.08
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const cx = px(p.x + sx * h)
+        const cz = pz(p.z + sz * h)
+        ctx.beginPath()
+        ctx.moveTo(cx - sx * m(l), cz)
+        ctx.lineTo(cx, cz)
+        ctx.lineTo(cx, cz - sz * m(l))
+        ctx.stroke()
+      }
+      ctx.font = mon(0.034)
+      ctx.fillText(p.label, px(p.x + h + 0.025), pz(p.z + 0.012))
+    }
+
+    // cote de l'alignement des socles, devant eux
+    if (plinths.length > 1) {
+      const z0 = Math.min(...plinths.map((p) => p.z - p.size / 2))
+      const z1 = Math.max(...plinths.map((p) => p.z + p.size / 2))
+      const x = Math.max(...plinths.map((p) => p.x + p.size / 2)) + 0.2
+      ctx.lineWidth = m(0.004)
+      ctx.beginPath()
+      ctx.moveTo(px(x), pz(z0))
+      ctx.lineTo(px(x), pz(z1))
+      for (const z of [z0, z1]) {
+        ctx.moveTo(px(x) - m(0.03), pz(z))
+        ctx.lineTo(px(x) + m(0.03), pz(z))
+        // petites flèches
+        const d = z === z0 ? 1 : -1
+        ctx.moveTo(px(x) - m(0.012), pz(z + d * 0.03))
+        ctx.lineTo(px(x), pz(z))
+        ctx.lineTo(px(x) + m(0.012), pz(z + d * 0.03))
+      }
+      ctx.stroke()
+      ctx.save()
+      ctx.translate(px(x) - m(0.018), pz((z0 + z1) / 2))
+      ctx.rotate(-Math.PI / 2)
+      ctx.textAlign = "center"
+      ctx.font = mon(0.03)
+      ctx.fillText(`${Math.round((z1 - z0) * 1000)}`, 0, 0)
+      ctx.restore()
+    }
+
+    // noms de zones
+    for (const zn of zones) {
+      ctx.font = fav(0.05)
+      ctx.fillText(zn.title, px(zn.x), pz(zn.z))
+      ctx.fillRect(px(zn.x), pz(zn.z) + m(0.02), m(0.22), m(0.005))
+      ctx.font = mon(0.026)
+      ctx.fillText(zn.sub, px(zn.x), pz(zn.z) + m(0.06))
+    }
+
+    // repère en croix au centre de la pièce, avec ses coordonnées
+    const cx = 0.15
+    const cz = 0.55
+    ctx.lineWidth = m(0.004)
+    ctx.beginPath()
+    ctx.arc(px(cx), pz(cz), m(0.05), 0, Math.PI * 2)
+    ctx.moveTo(px(cx) - m(0.1), pz(cz))
+    ctx.lineTo(px(cx) + m(0.1), pz(cz))
+    ctx.moveTo(px(cx), pz(cz) - m(0.1))
+    ctx.lineTo(px(cx), pz(cz) + m(0.1))
+    ctx.stroke()
+    ctx.font = mon(0.024)
+    ctx.fillText(`X ${cx.toFixed(2)}  Z ${cz.toFixed(2)}`, px(cx) + m(0.065), pz(cz) - m(0.065))
+
+    // échelle, dans le coin avant
+    const sx = X - 0.75
+    const sz = Z - 0.22
+    ctx.lineWidth = m(0.004)
+    ctx.beginPath()
+    ctx.moveTo(px(sx), pz(sz))
+    ctx.lineTo(px(sx + 0.5), pz(sz))
+    for (let i = 0; i <= 5; i++) {
+      const k = i % 5 === 0 ? 0.025 : 0.012
+      ctx.moveTo(px(sx + i * 0.1), pz(sz))
+      ctx.lineTo(px(sx + i * 0.1), pz(sz) - m(k))
+    }
+    ctx.stroke()
+    ctx.font = mon(0.024)
+    ctx.fillText("0", px(sx) - m(0.006), pz(sz) + m(0.035))
+    ctx.fillText("50 CM", px(sx + 0.5) - m(0.03), pz(sz) + m(0.035))
+    t.needsUpdate = true
+  }
+  draw()
+  void document.fonts?.ready.then(draw)
+  return t
+}

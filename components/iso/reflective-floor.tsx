@@ -13,7 +13,7 @@ import * as THREE from "three"
 
 const SCALE = 0.35 // résolution du reflet, en fraction de l'écran
 const SIZE = new THREE.Vector2()
-const BELOW = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0) // ne garde que ce qui passe sous le sol
+const BELOW = new THREE.Plane(new THREE.Vector3(0, -1, 0), -0.0025) // ne garde que ce qui passe sous le sol (sans la signalétique)
 
 export function ReflectiveFloor({ width, depth, strength = 0.16 }: { width: number; depth: number; strength?: number }) {
   const floor = useRef<THREE.Mesh>(null)

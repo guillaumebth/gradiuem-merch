@@ -144,9 +144,12 @@ function Wave() {
     const u = uniforms.current
     u.uHead.value = (playing ? time : clock.elapsedTime) * RATE - DISCS / 2
     u.uTime.value = clock.elapsedTime
-    u.uGain.value = playing ? 0.85 + live * 0.5 : 0.8
+    // elle respire : un lent gonflement (environ 6 s par souffle), plus discret quand le son joue
+    const t = clock.elapsedTime
+    const breath = Math.sin(t * 1.05) * 0.7 + Math.sin(t * 0.41 + 1.3) * 0.3
+    u.uGain.value = playing ? (0.85 + live * 0.5) * (1 + breath * 0.04) : 0.8 * (1 + breath * 0.14)
     u.uLive.value = live
-    const k = 0.9 + live * 3
+    const k = 0.9 + live * 3 + (playing ? 0 : breath * 0.15)
     wire.current?.color.setRGB(1.6 * k, 1.7 * k, 2 * k)
   })
 
