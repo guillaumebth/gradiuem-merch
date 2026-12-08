@@ -65,6 +65,9 @@ function makeMaterials() {
     plexi: new THREE.MeshStandardMaterial({ color: "#f4f8fb", transparent: true, opacity: 0.16, roughness: 0.04, envMapIntensity: 1.6, depthWrite: false }),
     plexiEdge: new THREE.MeshStandardMaterial({ color: "#cfd8d8", transparent: true, opacity: 0.85, roughness: 0.1, envMapIntensity: 1.4 }),
     cable: new THREE.MeshStandardMaterial({ color: "#1c1e21", roughness: 0.55, metalness: 0 }),
+    // dalle de verre épais : le dessus presque invisible, la tranche vert d'eau comme un vrai verre
+    glassLid: new THREE.MeshPhysicalMaterial({ color: "#eef6f5", transparent: true, opacity: 0.2, roughness: 0.02, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 2, depthWrite: false }),
+    glassEdge: new THREE.MeshPhysicalMaterial({ color: "#b4d3cd", transparent: true, opacity: 0.78, roughness: 0.05, metalness: 0, clearcoat: 1, envMapIntensity: 1.6 }),
   }
 }
 
@@ -282,9 +285,27 @@ function GlassWall({ m }: { m: Mats }) {
   )
 }
 
+// curseur « main » au survol d'un interrupteur
+function setCursor(c: string) {
+  document.body.style.cursor = c
+}
+
+// Mise sous tension douce : extinction rapide, rallumage avec quelques hoquets, comme un vrai tube
+function powerStep(cur: number, on: boolean, t: number, since: number, delta: number) {
+  if (!on) return Math.max(0, cur - delta * 9)
+  const age = t - since
+  if (age < 0.45) return Math.sin(age * 90) > 0.2 ? Math.min(1, 0.35 + age * 1.6) : 0.12
+  return Math.min(1, cur + delta * 6)
+}
+
 // Halo coloré posé au sol (lumière d'un écran) : une tache gaussienne, ajoutée par-dessus le sol,
 // absente du reflet
-function FloorGlow({ color, x, z, width, depth, strength }: { color: string; x: number; z: number; width: number; depth: number; strength: number }) {
+function FloorGlow({ color, x, z, width, depth, strength, power }: { color: string; x: number; z: number; width: number; depth: number; strength: number; power?: React.RefObject<number> }) {
+  const glow = useRef<THREE.Mesh>(null)
+  useFrame(() => {
+    const mat = glow.current?.material
+    if (power && mat instanceof THREE.ShaderMaterial) mat.uniforms.uStrength.value = strength * power.current
+  })
   const [material] = useState(
     () =>
       new THREE.ShaderMaterial({
@@ -303,7 +324,7 @@ function FloorGlow({ color, x, z, width, depth, strength }: { color: string; x: 
       }),
   )
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.0022, z]} material={material} onUpdate={noReflect}>
+    <mesh ref={glow} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.0022, z]} material={material} onUpdate={noReflect}>
       <planeGeometry args={[width, depth]} />
     </mesh>
   )
@@ -311,13 +332,10 @@ function FloorGlow({ color, x, z, width, depth, strength }: { color: string; x: 
 
 // Boucle vidéo d'une planche animée, branchée sur l'écran d'un caisson. Avec le son, elle s'accélère.
 type Feed = { src: string; aspect: number; zoom: number; bg: number; tintMix: number }
-// zoom : on recadre sur le dessin (la vidéo a de grandes marges vides)
-const GABOR: Feed = { src: "/store/gabor-loop.mp4", aspect: 1920 / 1080, zoom: 1.75, bg: 0.925, tintMix: 1 }
-const SPIRAL: Feed = { src: "/store/spiral-loop.mp4", aspect: 1080 / 1350, zoom: 1.25, bg: 0.915, tintMix: 0 }
 
 // la vidéo et sa texture, branchées sur le matériau de l'écran dès sa création
-function screenMaterial(tint: string, aspect: number, feed?: Feed) {
-  const material = noiseMaterial(tint, aspect, feed ? 0 : 1)
+function screenMaterial(tint: string, aspect: number, mode: 1 | 2 | 3, seed: number, feed?: Feed) {
+  const material = noiseMaterial(tint, aspect, feed ? 0 : mode, seed)
   if (!feed) return { material, video: null }
   const video = document.createElement("video")
   video.src = feed.src
@@ -349,17 +367,21 @@ function Lightbox({
   seed,
   tint,
   feed,
+  mode = 1,
   post,
+  on = true,
 }: {
   m: Mats
   position: [number, number, number]
   size: [number, number]
   seed: number
   tint: string // bleu ou rouge des illustrations
-  feed?: Feed // une planche animée en vidéo ; sinon la planche de Lissajous tracée en direct
+  feed?: Feed // une planche animée en vidéo ; sinon une planche tracée en direct
+  mode?: 1 | 2 | 3 // 1 = Lissajous, 2 = bruit qui coule, 3 = spirale d'or
+  on?: boolean // allumé (l'interrupteur de son câble)
   post?: number // x du montant (sol → haut du mur), derrière le caisson
 }) {
-  const [{ material: screen, video }] = useState(() => screenMaterial(tint, size[0] / size[1], feed))
+  const [{ material: screen, video }] = useState(() => screenMaterial(tint, size[0] / size[1], mode, seed, feed))
   // la planche animée s'accélère avec le son
   const player = useRef(video)
   const rate = useRef(1)
@@ -370,9 +392,15 @@ function Lightbox({
   const face = useRef<THREE.Mesh>(null)
   // le bruit coule ; quand le son joue, il accélère et s'intensifie avec le volume
   const phase = useRef(seed)
-  useFrame((_, delta) => {
+  const power = useRef(1)
+  const switched = useRef({ on, at: -10 })
+  useFrame(({ clock }, delta) => {
     const mat = face.current?.material
     if (!(mat instanceof THREE.ShaderMaterial)) return
+    const t = clock.elapsedTime
+    if (switched.current.on !== on) switched.current = { on, at: t }
+    power.current = powerStep(power.current, on, t, switched.current.at, Math.min(delta, 0.1))
+    mat.uniforms.uPower.value = power.current
     const level = soundLevel()
     phase.current += Math.min(delta, 0.1) * (1 + level * 5)
     mat.uniforms.uTime.value = phase.current
@@ -464,7 +492,7 @@ function Lightbox({
         </mesh>
       </group>
       {/* la lumière de l'écran au sol, devant lui : un halo peint, doux, sans bord net */}
-      <FloorGlow color={tint} x={position[0]} z={z + 0.55} width={w * 1.9} depth={1.1} strength={0.22 * Math.min(1, w * h * 2.2)} />
+      <FloorGlow color={tint} x={position[0]} z={z + 0.55} width={w * 1.9} depth={1.1} strength={0.22 * Math.min(1, w * h * 2.2)} power={power} />
     </group>
   )
 }
@@ -584,11 +612,15 @@ function Cable({
   points,
   out,
   socket,
+  on = true,
+  onToggle,
 }: {
   m: Mats
   points: [number, number, number][]
   out?: [number, number, number][]
   socket?: "wall" | "floor" // le câble sortant finit branché : prise au mur du fond, ou boîtier de sol
+  on?: boolean
+  onToggle?: () => void // le boîtier est un interrupteur : un clic éteint / rallume l'appareil
 }) {
   // le bloc se place dans le prolongement du câble, orienté comme lui
   const end = new THREE.Vector3(...points[points.length - 1])
@@ -620,7 +652,19 @@ function Cable({
       {outGeometry && <mesh castShadow geometry={outGeometry} material={m.cable} />}
       {out && socket === "wall" && <WallSocket m={m} x={out[out.length - 1][0]} />}
       {out && socket === "floor" && <FloorSocket m={m} x={out[out.length - 1][0]} z={out[out.length - 1][2]} />}
-      <group position={[center.x, 0, center.z]} rotation={[0, yaw, 0]}>
+      <group
+        position={[center.x, 0, center.z]}
+        rotation={[0, yaw, 0]}
+        onClick={
+          onToggle &&
+          ((e) => {
+            e.stopPropagation()
+            onToggle()
+          })
+        }
+        onPointerOver={onToggle && ((e) => (e.stopPropagation(), setCursor("pointer")))}
+        onPointerOut={onToggle && (() => setCursor(""))}
+      >
         {/* boîtier aux arêtes arrondies, graphite mat */}
         <RoundedBox args={[L, 0.03, 0.046]} radius={0.007} smoothness={3} position={[0, 0.015, 0]} castShadow receiveShadow material={m.brick} />
         {/* ligne de joint entre les deux coques */}
@@ -633,7 +677,8 @@ function Cable({
         </mesh>
         <mesh position={[0.026, 0.0303, 0.012]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.0022, 12]} />
-          <meshBasicMaterial color={[0.6, 1.8, 2.4]} toneMapped={false} />
+          {/* témoin : bleu allumé, rouge éteint */}
+          <meshBasicMaterial color={on ? [0.6, 1.8, 2.4] : [2.2, 0.12, 0.1]} toneMapped={false} />
         </mesh>
         {/* serre-câbles aux deux bouts */}
         {[-1, 1].map((sx) => (
@@ -727,7 +772,13 @@ function Neon({
   const flick = useRef({ next: 4 + (Math.abs(x * 7.3 + z * 3.1) % 1) * 14, until: 0, hold: 0 }) // premier grésillement décalé d'un néon à l'autre
   const core = useRef<THREE.Mesh>(null)
   const sleeve = useRef<THREE.Mesh>(null)
-  useFrame(({ clock }) => {
+  // interrupteur sur son câble
+  const [on, setOn] = useState(true)
+  const power = useRef(1)
+  const switched = useRef({ on, at: -10 })
+  useFrame(({ clock }, delta) => {
+    if (switched.current.on !== on) switched.current = { on, at: clock.elapsedTime }
+    power.current = powerStep(power.current, on, clock.elapsedTime, switched.current.at, Math.min(delta, 0.1))
     const t = clock.elapsedTime
     const f = flick.current
     if (t > f.next) {
@@ -744,11 +795,14 @@ function Neon({
       }
       target = level.current
     }
+    target *= power.current
     level.current = target
     const coreMat = core.current?.material
     if (coreMat instanceof THREE.MeshBasicMaterial) coreMat.color.setRGB(glow[0] * target, glow[1] * target, glow[2] * target)
     const sleeveMat = sleeve.current?.material
     if (sleeveMat instanceof THREE.MeshBasicMaterial) sleeveMat.opacity = 0.55 * (0.3 + 0.7 * target)
+    // tube éteint : du verre laiteux, pas un trait noir
+    if (coreMat instanceof THREE.MeshBasicMaterial && target < 0.3) coreMat.color.setRGB(0.75, 0.76, 0.78).multiplyScalar(1 - target).add(new THREE.Color(glow[0] * target, glow[1] * target, glow[2] * target))
   })
   return (
     <group>
@@ -794,7 +848,7 @@ function Neon({
           <Wash key={w} level={level} color={color} position={[LEFT + 0.036, y0 + len / 2, (z0 + z1) / 2]} rotation={Math.PI / 2} width={z1 - z0} height={len + 0.5} tube={(z1 - z) / (z1 - z0)} />
         )
       })}
-      <Cable m={m} points={cable} out={out} socket={socket} />
+      <Cable m={m} points={cable} out={out} socket={socket} on={on} onToggle={() => setOn((v) => !v)} />
     </group>
   )
 }
@@ -1029,7 +1083,7 @@ function Table({ m }: { m: Mats }) {
 
 // Socles : alu brossé, dessus en verre dépoli, filet LED au pied
 // Socles-vitrines façon musée : colonne blanche mate, cartel vinyle sur la face, cloche en plexi
-// aux arêtes visibles, couvercle blanc qui cache un éclairage LED vers le bas
+// aux arêtes visibles, couvercle en verre épais
 const KICK = 0.022 // hauteur de la plinthe en retrait sous les socles
 
 function Pedestal({ m, p }: { m: Mats; p: (typeof PLINTHS)[number] }) {
@@ -1065,13 +1119,9 @@ function Pedestal({ m, p }: { m: Mats; p: (typeof PLINTHS)[number] }) {
           <boxGeometry args={[sx, sy, sz]} />
         </mesh>
       ))}
-      {/* couvercle blanc, éclairage caché dessous */}
-      <mesh castShadow receiveShadow position={[0, top + CAP_H / 2, 0]} material={m.pedestal}>
+      {/* couvercle en verre épais : dessus transparent, tranche vert d'eau */}
+      <mesh position={[0, top + CAP_H / 2, 0]} material={[m.glassEdge, m.glassEdge, m.glassLid, m.glassLid, m.glassEdge, m.glassEdge]}>
         <boxGeometry args={[s + 0.004, CAP_H, s + 0.004]} />
-      </mesh>
-      <mesh position={[0, top - 0.001, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[s - 0.06, s - 0.06]} />
-        <meshBasicMaterial color={[1.6, 1.62, 1.7]} toneMapped={false} />
       </mesh>
       {/* la lumière du couvercle sur le plateau */}
       <mesh position={[0, p.h + 0.0015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -1094,15 +1144,18 @@ function Plinths({ m }: { m: Mats }) {
 
 export function IsoRoom({ spots }: { spots: Spot[] }) {
   const [m] = useState(makeMaterials)
+  // les trois écrans, chacun allumé / éteint par l'interrupteur de son câble
+  const [screens, setScreens] = useState([true, true, true])
+  const toggle = (i: number) => () => setScreens((s) => s.map((v, j) => (j === i ? !v : v)))
   return (
     <group>
       <Stage m={m} />
       <BackWall m={m} />
       <GlassWall m={m} />
-      <Lightbox m={m} position={[-1.3, 1.95, BACK + 0.16]} size={[0.95, 0.66]} seed={3} tint="#0037ff" feed={GABOR} post={-1.55} />
-      <Lightbox m={m} position={[-1.15, 0.62, BACK + 0.16]} size={[0.62, 0.66]} seed={11} tint="#ff1a1a" />
+      <Lightbox m={m} position={[-1.3, 1.95, BACK + 0.16]} size={[0.95, 0.66]} seed={3} tint="#0037ff" mode={2} post={-1.55} on={screens[0]} />
+      <Lightbox m={m} position={[-1.15, 0.62, BACK + 0.16]} size={[0.62, 0.66]} seed={11} tint="#ff1a1a" on={screens[1]} />
       {/* écran de droite, abaissé : la vitrine du son est accrochée au-dessus */}
-      <Lightbox m={m} position={[1.32, 1.22, BACK + 0.16]} size={[0.64, 0.94]} seed={29} tint="#ff1a1a" feed={SPIRAL} />
+      <Lightbox m={m} position={[1.32, 1.22, BACK + 0.16]} size={[0.64, 0.94]} seed={29} tint="#ff1a1a" mode={3} on={screens[2]} />
       {/* vitrine murale : le son Gradium en forme 3D */}
       <SoundVitrine position={[1.38, 2.07, BACK + 0.008]} />
       <Cable
@@ -1118,18 +1171,24 @@ export function IsoRoom({ spots }: { spots: Spot[] }) {
         points={[[-1.68, 1.63, BACK + 0.13], [-1.69, 1.3, BACK + 0.15], [-1.7, 0.6, BACK + 0.17], [-1.69, 0.12, BACK + 0.2], [-1.66, 0.012, BACK + 0.29], [-1.58, 0.0042, BACK + 0.4], [-1.47, 0.0042, BACK + 0.43]]}
         out={[[-1.3, 0.0042, BACK + 0.44], [-1.24, 0.0042, BACK + 0.3], [-1.25, 0.0042, BACK + 0.012]]}
         socket="wall"
+        on={screens[0]}
+        onToggle={toggle(0)}
       />
       <Cable
         m={m}
         points={[[-0.95, 0.3, BACK + 0.13], [-0.94, 0.18, BACK + 0.16], [-0.92, 0.04, BACK + 0.22], [-0.88, 0.0042, BACK + 0.32], [-0.8, 0.0042, BACK + 0.38], [-0.7, 0.0042, BACK + 0.36]]}
         out={[[-0.66, 0.0042, BACK + 0.42], [-0.8, 0.0042, BACK + 0.3], [-0.84, 0.0042, BACK + 0.012]]}
         socket="wall"
+        on={screens[1]}
+        onToggle={toggle(1)}
       />
       <Cable
         m={m}
         points={[[1.18, 0.76, BACK + 0.13], [1.17, 0.62, BACK + 0.15], [1.15, 0.35, BACK + 0.18], [1.13, 0.08, BACK + 0.22], [1.1, 0.0042, BACK + 0.32], [1.02, 0.0042, BACK + 0.42], [0.92, 0.0042, BACK + 0.44]]}
         out={[[0.76, 0.0042, BACK + 0.42], [0.785, 0.0042, BACK + 0.25], [0.785, 0.0042, BACK + 0.012]]}
         socket="wall"
+        on={screens[2]}
+        onToggle={toggle(2)}
       />
       {/* néons dans les coins : bleuté au fond à gauche, blancs aux deux autres. Câbles le long des murs */}
       <Neon

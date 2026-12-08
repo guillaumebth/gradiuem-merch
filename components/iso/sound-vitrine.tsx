@@ -1,7 +1,7 @@
 "use client"
 
 // La vitrine « lab » accrochée au mur : le son Gradium (le même que la home, lib/waveform.json)
-// sculpté en une forme 3D organique, qui défile et réagit au son quand il joue.
+// en gouttes de verre rouge qui flottent, fusionnent et réagissent au son quand il joue.
 
 import { useFrame } from "@react-three/fiber"
 import { useRef, useState } from "react"
@@ -16,153 +16,132 @@ import { soundLevel, soundTime } from "./iso-sound"
 const ENERGY = waveform.energy
 const RATE = waveform.rate // échantillons par seconde
 
-const DISCS = 120 // nombre de disques = 6 s de son visibles
-const LENGTH = 1.04
-const R_MAX = 0.235
+// Des gouttes de verre rouge qui flottent dans le caisson et fusionnent entre elles (métaballes).
+// La forme est tracée par lancer de rayons dans le shader (sans géométrie ni rendu en plus) :
+// le rouge vient de l'épaisseur traversée (rose sur les bords fins, rouge profond au cœur),
+// avec les reflets nets d'un verre. Elles respirent seules et gonflent avec le son.
+const BALLS = 7
+const BOX: [number, number, number] = [0.78, 0.35, 0.25] // volume où elles évoluent
 
-// L'énergie du son en texture (1 px = 1 échantillon), lue et lissée directement dans le shader
-function energyTexture() {
-  const data = new Uint8Array(ENERGY.length)
-  ENERGY.forEach((e, i) => (data[i] = Math.round(Math.min(1, e) * 255)))
-  const t = new THREE.DataTexture(data, ENERGY.length, 1, THREE.RedFormat, THREE.UnsignedByteType)
-  t.wrapS = THREE.RepeatWrapping
-  t.magFilter = THREE.LinearFilter
-  t.minFilter = THREE.LinearFilter
-  t.needsUpdate = true
-  return t
+const MARCH = /* glsl */ `
+uniform vec4 uBalls[${BALLS}];
+uniform vec3 uCamDir;
+uniform float uLevel;
+varying vec3 vPos;
+
+float smin(float a, float b, float k) {
+  float h = max(k - abs(a - b), 0.0) / k;
+  return min(a, b) - h * h * k * 0.25;
+}
+float map(vec3 p) {
+  float d = 1e3;
+  for (int i = 0; i < ${BALLS}; i++) d = smin(d, length(p - uBalls[i].xyz) - uBalls[i].w, 0.16);
+  return d;
+}
+vec3 nrm(vec3 p) {
+  const vec2 e = vec2(0.0009, -0.0009);
+  return normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx) + e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx));
 }
 
-// Une forme continue, comme une matière vivante : son rayon suit l'énergie du son, la surface
-// ondule lentement (bruit), l'axe se cambre, les bouts se referment. Des fines lignes noires
-// gravées défilent avec le son, souvenir des disques. Tout est calculé dans le vertex shader.
-const SHAPE = /* glsl */ `
-uniform sampler2D uEnergy;
-uniform float uHead;
-uniform float uTime;
-uniform float uGain;
-uniform float uLive;
-varying float vSlice;
-
-float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-float n3(vec3 p) {
-  vec3 i = floor(p), f = fract(p);
-  vec3 u = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(mix(h3(i), h3(i + vec3(1, 0, 0)), u.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), u.x), u.y),
-    mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), u.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), u.x), u.y),
-    u.z);
-}
-// lissage gaussien large : sans lui, la forme a des petits angles à chaque échantillon, et les
-// reflets grésillent quand l'onde défile
-float energy(float s) {
-  float e = 0.0, wsum = 0.0;
-  for (int k = -6; k <= 6; k++) {
-    float w = exp(-float(k * k) / 18.0);
-    e += w * texture2D(uEnergy, vec2((s + float(k) * 1.1) / ${ENERGY.length}.0, 0.5)).r;
-    wsum += w;
+void main() {
+  vec3 rd = normalize(uCamDir);
+  vec3 p = vPos;
+  float t = 0.0, dmin = 1e3;
+  bool hit = false;
+  for (int i = 0; i < 64; i++) {
+    float d = map(p);
+    dmin = min(dmin, d);
+    if (d < 0.0006) { hit = true; break; }
+    t += d;
+    p = vPos + rd * t;
+    if (t > 0.9) break;
   }
-  return e / wsum;
-}
-// t = position le long de l'onde (0 → 1), a = angle autour de l'axe
-vec3 shape(float t, float a) {
-  float s = uHead + t * ${DISCS}.0;
-  float near = exp(-pow((t - 0.5) / 0.12, 2.0));
-  float r = 0.012 + min(1.0, pow(energy(s), 0.7) * uGain * (1.0 + uLive * near * 0.4)) * ${R_MAX};
-  float cap = pow(sin(3.14159 * clamp(t, 0.0, 1.0)), 0.45); // les bouts se referment en douceur
-  vec3 ring = vec3(0.0, cos(a), sin(a));
-  float wob = n3(vec3(t * 5.0 - uTime * 0.35, ring.y * 1.3 + uTime * 0.12, ring.z * 1.3)) - 0.5;
-  float lobes = sin(a * 3.0 + t * 9.0 - uTime * 0.6) * 0.05;
-  r *= cap * (1.0 + wob * 0.6 + lobes);
-  vec3 axis = vec3((t - 0.5) * ${LENGTH}, sin(t * 6.283 + uTime * 0.4) * 0.018, cos(t * 4.7 - uTime * 0.3) * 0.014);
-  return axis + ring * r;
+  // bord adouci : un rayon qui frôle la forme garde un peu de son liseré (pas d'escalier)
+  float alpha = hit ? 1.0 : 1.0 - smoothstep(0.0, 0.0022, dmin);
+  if (alpha <= 0.0) discard;
+  vec3 n = hit ? nrm(p) : -rd;
+  vec3 v = -rd;
+  float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+  // épaisseur traversée par le rayon réfracté
+  vec3 rr = refract(rd, n, 1.0 / 1.5);
+  vec3 q = p - n * 0.002;
+  float th = 0.0;
+  for (int i = 0; i < 28; i++) {
+    float d = map(q);
+    if (d > 0.0) break;
+    float st = max(-d, 0.004);
+    q += rr * st;
+    th += st;
+  }
+  // absorption du verre rouge (Beer-Lambert) devant le fond blanc du caisson
+  vec3 T = exp(-vec3(5.0, 48.0, 44.0) * th);
+  vec3 back = vec3(0.95, 0.955, 0.965);
+  vec3 col = back * T + vec3(1.0, 0.06, 0.08) * (1.0 - T.g) * (0.16 + uLevel * 0.5);
+  // reflets : la pièce claire au-dessus, le sol plus sombre, la barre LED et les spots
+  vec3 rf = reflect(rd, n);
+  vec3 env = mix(vec3(0.45, 0.46, 0.5), vec3(1.25, 1.27, 1.32), smoothstep(-0.3, 0.7, rf.y));
+  float spec = pow(max(dot(rf, normalize(vec3(-0.25, 1.0, 0.35))), 0.0), 90.0) * 3.0
+             + pow(max(dot(rf, normalize(vec3(0.6, 0.5, 1.0))), 0.0), 220.0) * 2.2;
+  col = mix(col, env, fres) + spec;
+  gl_FragColor = vec4(col, alpha);
 }
 `
 
-function Wave() {
-  const [geometry] = useState(() => {
-    // grille (t, angle) : la forme est reconstruite par le shader
-    const g = new THREE.PlaneGeometry(1, 1, 170, 56)
-    return g
-  })
-  // dans une ref : les uniforms changent à chaque image, hors du rendu React
-  const uniforms = useRef({
-    uEnergy: { value: null as THREE.DataTexture | null },
-    uHead: { value: 0 },
-    uTime: { value: 0 },
-    uGain: { value: 0.8 },
-    uLive: { value: 0 },
-  })
-  const [material] = useState(() => {
-    const m = new THREE.MeshPhysicalMaterial({
-      // verre teinté rouge, dans la masse : la lumière le traverse et rougit avec l'épaisseur
-      // (rose pâle sur les bords fins, rouge profond au cœur), reflets nets en surface
-      color: "#ffe6e8",
-      roughness: 0.07,
-      metalness: 0,
-      transmission: 1,
-      thickness: 0.32,
-      ior: 1.5,
-      attenuationColor: new THREE.Color("#e8101a"),
-      attenuationDistance: 0.055,
-      // une lueur rouge très légère dans la masse, comme du verre éclairé par la barre LED
-      emissive: new THREE.Color("#ff1a24"),
-      emissiveIntensity: 0.12,
-      specularIntensity: 1,
-      clearcoat: 1,
-      clearcoatRoughness: 0.02,
-      envMapIntensity: 1.3,
-    })
-    m.onBeforeCompile = (shader) => {
-      uniforms.current.uEnergy.value ??= energyTexture()
-      Object.assign(shader.uniforms, uniforms.current)
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>\n${SHAPE}`)
-        .replace(
-          "#include <beginnormal_vertex>",
-          `float st = uv.x;
-          float sa = uv.y * 6.28318;
-          vec3 P = shape(st, sa);
-          vec3 dT = shape(st + 0.01, sa) - P;
-          vec3 dA = shape(st, sa + 0.05) - P;
-          vec3 objectNormal = normalize(cross(dT, dA));
-          if (length(cross(dA, dT)) < 1e-7) objectNormal = vec3(sign(st - 0.5), 0.0, 0.0);
-          vSlice = uHead + st * ${DISCS}.0;`,
-        )
-        .replace("#include <begin_vertex>", "vec3 transformed = P;")
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vSlice;")
-    }
-    return m
-  })
-  const wire = useRef<THREE.MeshBasicMaterial>(null)
-
-  useFrame(({ clock }) => {
-    // Son allumé : l'onde suit la vraie lecture (le milieu = l'instant entendu) et gonfle avec le
-    // volume en direct. Son coupé : elle défile seule, plus calme.
+function Metaballs() {
+  const mesh = useRef<THREE.Mesh>(null)
+  const [material] = useState(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uBalls: { value: Array.from({ length: BALLS }, () => new THREE.Vector4()) },
+          uCamDir: { value: new THREE.Vector3(0, 0, -1) },
+          uLevel: { value: 0 },
+        },
+        vertexShader: "varying vec3 vPos; void main() { vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+        fragmentShader: MARCH,
+        transparent: true,
+        depthWrite: false,
+      }),
+  )
+  // horloge propre aux gouttes : le son l'accélère à peine, sans à-coup
+  const phase = useRef(0)
+  const pace = useRef(0.24)
+  const swell = useRef(1)
+  useFrame(({ clock, camera }, delta) => {
+    const mat = mesh.current?.material
+    if (!(mat instanceof THREE.ShaderMaterial) || !mesh.current) return
+    const u = mat.uniforms
     const time = soundTime()
     const live = soundLevel()
-    const playing = time !== null
-    const u = uniforms.current
-    u.uHead.value = (playing ? time : clock.elapsedTime) * RATE - DISCS / 2
-    u.uTime.value = clock.elapsedTime
-    // elle respire : un lent gonflement (environ 6 s par souffle), plus discret quand le son joue
     const t = clock.elapsedTime
+    // l'énergie du son à l'instant entendu (comme la home) ; sinon, une lente respiration
+    const e = time !== null ? (ENERGY[Math.floor(time * RATE) % ENERGY.length] ?? 0) : 0
     const breath = Math.sin(t * 1.05) * 0.7 + Math.sin(t * 0.41 + 1.3) * 0.3
-    u.uGain.value = playing ? (0.85 + live * 0.5) * (1 + breath * 0.04) : 0.8 * (1 + breath * 0.14)
-    u.uLive.value = live
-    const k = 0.9 + live * 3 + (playing ? 0 : breath * 0.15)
-    wire.current?.color.setRGB(1.6 * k, 1.7 * k, 2 * k)
+    const goal = time !== null ? 0.95 + e * 0.18 + live * 0.12 : 1 + breath * 0.08
+    swell.current += (goal - swell.current) * Math.min(1, delta * 3)
+    const gain = swell.current
+    pace.current += (0.24 + live * 0.08 - pace.current) * Math.min(1, delta * 1.5)
+    phase.current += Math.min(delta, 0.1) * pace.current
+    const ph = phase.current
+    ;(u.uBalls.value as THREE.Vector4[]).forEach((b, i) => {
+      const k = i * 1.7 + 0.4
+      const r = (0.068 + 0.026 * Math.sin(i * 2.3 + 1)) * gain
+      // chaque goutte suit sa propre courbe de Lissajous, sans sortir du caisson
+      b.set(
+        Math.sin(ph * (0.6 + (i % 3) * 0.17) + k) * (BOX[0] / 2 - r - 0.02) * 0.72,
+        Math.sin(ph * (0.83 + (i % 2) * 0.21) + k * 1.9) * (BOX[1] / 2 - r - 0.02) * 0.8,
+        Math.cos(ph * (0.71 + (i % 4) * 0.09) + k * 0.7) * (BOX[2] / 2 - r - 0.02) * 0.8,
+        r,
+      )
+    })
+    u.uLevel.value = live
+    const inv = new THREE.Matrix4().copy(mesh.current.matrixWorld).invert()
+    camera.getWorldDirection(u.uCamDir.value as THREE.Vector3).transformDirection(inv)
   })
-
   return (
-    <group>
-      <mesh geometry={geometry} material={material} frustumCulled={false} onUpdate={noReflect} />
-      {/* le fil lumineux qui traverse l'onde */}
-      <mesh rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.0016, 0.0016, LENGTH + 0.08, 8]} />
-        <meshBasicMaterial ref={wire} color={[1.6, 1.7, 2]} toneMapped={false} />
-      </mesh>
-    </group>
+    <mesh ref={mesh} material={material} onUpdate={noReflect}>
+      <boxGeometry args={BOX} />
+    </mesh>
   )
 }
 
@@ -172,7 +151,6 @@ function Wave() {
 const CW = 0.82 // largeur, hauteur, profondeur du caisson
 const CH = 0.4
 const CD = 0.3
-const WAVE_SCALE = 0.76 // l'onde, à la taille du caisson
 
 export function SoundVitrine({ position }: { position: [number, number, number] }) {
   const [glass] = useState(
@@ -234,9 +212,9 @@ export function SoundVitrine({ position }: { position: [number, number, number] 
           </mesh>
         </group>
       ))}
-      {/* l'onde, au milieu du caisson */}
-      <group position={[0, 0, CD / 2 + 0.006]} scale={WAVE_SCALE}>
-        <Wave />
+      {/* les gouttes de verre, au milieu du caisson */}
+      <group position={[0, -0.005, CD / 2 + 0.006]}>
+        <Metaballs />
       </group>
     </group>
   )
