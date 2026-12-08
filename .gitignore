@@ -37,3 +37,8 @@ next-env.d.ts
 
 # claude local settings
 .claude/settings.local.json
+
+# rendus intermédiaires de Blender
+/blender/out/
+/blender/*.blend
+/blender/*.blend1
