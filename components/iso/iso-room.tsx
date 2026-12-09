@@ -7,7 +7,7 @@
 // - mur de gauche : cloison en verre dépoli rétroéclairée sur ossature alu, logo ;
 // - ossature au plafond avec projecteurs ; table et socles en alu (vides pour l'instant).
 
-import { RoundedBox } from "@react-three/drei"
+import { RoundedBox, useGLTF } from "@react-three/drei"
 import { useFrame, useLoader, useThree } from "@react-three/fiber"
 import { useEffect, useRef, useState } from "react"
 import * as THREE from "three"
@@ -1132,6 +1132,29 @@ function Pedestal({ m, p }: { m: Mats; p: (typeof PLINTHS)[number] }) {
   )
 }
 
+// Buste en marbre (Napoléon, sculpture numérisée), posé sous la cloche d'un socle. Le modèle est
+// allégé (60 k triangles, Draco) : origine sous la base, face vers +z, 1 m de haut.
+const BUST = "/v3/napoleon.glb"
+
+function Bust({ x, y, z, height }: { x: number; y: number; z: number; height: number }) {
+  const { scene } = useGLTF(BUST, "/draco/")
+  const [model] = useState(() => {
+    const marble = new THREE.MeshPhysicalMaterial({ color: "#f1eee8", roughness: 0.38, metalness: 0, sheen: 0.4, sheenColor: new THREE.Color("#fff6ec"), sheenRoughness: 0.6, envMapIntensity: 1.1 })
+    const root = scene.clone(true)
+    root.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.material = marble
+        o.castShadow = true
+        o.receiveShadow = true
+      }
+    })
+    return root
+  })
+  // tourné vers la pièce (la caméra regarde depuis +x, +z)
+  return <primitive object={model} position={[x, y, z]} rotation={[0, Math.PI / 4, 0]} scale={height} />
+}
+useGLTF.preload(BUST, "/draco/")
+
 function Plinths({ m }: { m: Mats }) {
   return (
     <group>
@@ -1233,6 +1256,8 @@ export function IsoRoom({ spots }: { spots: Spot[] }) {
       <Tracks m={m} spots={spots} />
       <Table m={m} />
       <Plinths m={m} />
+      {/* le buste, sous la cloche du socle du milieu */}
+      <Bust x={PLINTHS[1].x} y={PLINTHS[1].h + 0.003} z={PLINTHS[1].z} height={0.34} />
     </group>
   )
 }
