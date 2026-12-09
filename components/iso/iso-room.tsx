@@ -1086,7 +1086,7 @@ function Table({ m }: { m: Mats }) {
 // aux arêtes visibles, couvercle en verre épais
 const KICK = 0.022 // hauteur de la plinthe en retrait sous les socles
 
-function Pedestal({ m, p }: { m: Mats; p: (typeof PLINTHS)[number] }) {
+function Pedestal({ m, p, bare = false }: { m: Mats; p: (typeof PLINTHS)[number]; bare?: boolean }) {
   const s = p.size
   const [label] = useState(() => pedestalLabel(p.label))
   const e = 0.004 // épaisseur des arêtes du plexi
@@ -1110,29 +1110,34 @@ function Pedestal({ m, p }: { m: Mats; p: (typeof PLINTHS)[number] }) {
         <planeGeometry args={[0.2, 0.2 * (360 / 512)]} />
         <meshBasicMaterial map={label} transparent toneMapped={false} color={[0.92, 0.92, 0.92]} />
       </mesh>
-      {/* cloche en plexi : parois très transparentes, arêtes plus visibles */}
-      <mesh position={[0, p.h + CASE_H / 2, 0]} material={m.plexi}>
-        <boxGeometry args={[s - 0.002, CASE_H, s - 0.002]} />
-      </mesh>
-      {edges.map(([x, y, z, sx, sy, sz], i) => (
-        <mesh key={i} position={[x, y, z]} material={m.plexiEdge}>
-          <boxGeometry args={[sx, sy, sz]} />
-        </mesh>
-      ))}
-      {/* couvercle en verre épais : dessus transparent, tranche vert d'eau */}
-      <mesh position={[0, top + CAP_H / 2, 0]} material={[m.glassEdge, m.glassEdge, m.glassLid, m.glassLid, m.glassEdge, m.glassEdge]}>
-        <boxGeometry args={[s + 0.004, CAP_H, s + 0.004]} />
-      </mesh>
-      {/* la lumière du couvercle sur le plateau */}
-      <mesh position={[0, p.h + 0.0015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[s - 0.01, s - 0.01]} />
-        <meshBasicMaterial color={[1.12, 1.12, 1.14]} toneMapped={false} />
-      </mesh>
+      {/* socle nu (le buste y est posé à l'air libre) : ni cloche, ni couvercle */}
+      {!bare && (
+        <>
+          {/* cloche en plexi : parois très transparentes, arêtes plus visibles */}
+          <mesh position={[0, p.h + CASE_H / 2, 0]} material={m.plexi}>
+            <boxGeometry args={[s - 0.002, CASE_H, s - 0.002]} />
+          </mesh>
+          {edges.map(([x, y, z, sx, sy, sz], i) => (
+            <mesh key={i} position={[x, y, z]} material={m.plexiEdge}>
+              <boxGeometry args={[sx, sy, sz]} />
+            </mesh>
+          ))}
+          {/* couvercle en verre épais : dessus transparent, tranche vert d'eau */}
+          <mesh position={[0, top + CAP_H / 2, 0]} material={[m.glassEdge, m.glassEdge, m.glassLid, m.glassLid, m.glassEdge, m.glassEdge]}>
+            <boxGeometry args={[s + 0.004, CAP_H, s + 0.004]} />
+          </mesh>
+          {/* la lumière du couvercle sur le plateau */}
+          <mesh position={[0, p.h + 0.0015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[s - 0.01, s - 0.01]} />
+            <meshBasicMaterial color={[1.12, 1.12, 1.14]} toneMapped={false} />
+          </mesh>
+        </>
+      )}
     </group>
   )
 }
 
-// Buste en marbre (Napoléon, sculpture numérisée), posé sous la cloche d'un socle. Le modèle est
+// Buste en marbre (Napoléon, sculpture numérisée), posé sur un socle nu. Le modèle est
 // allégé (60 k triangles, Draco) : origine sous la base, face vers +z, 1 m de haut.
 const BUST = "/v3/napoleon.glb"
 
@@ -1158,8 +1163,8 @@ useGLTF.preload(BUST, "/draco/")
 function Plinths({ m }: { m: Mats }) {
   return (
     <group>
-      {PLINTHS.map((p) => (
-        <Pedestal key={p.label} m={m} p={p} />
+      {PLINTHS.map((p, i) => (
+        <Pedestal key={p.label} m={m} p={p} bare={i === 1} />
       ))}
     </group>
   )
@@ -1256,8 +1261,8 @@ export function IsoRoom({ spots }: { spots: Spot[] }) {
       <Tracks m={m} spots={spots} />
       <Table m={m} />
       <Plinths m={m} />
-      {/* le buste, sous la cloche du socle du milieu */}
-      <Bust x={PLINTHS[1].x} y={PLINTHS[1].h + 0.003} z={PLINTHS[1].z} height={0.34} />
+      {/* le buste, posé à nu sur le socle du milieu */}
+      <Bust x={PLINTHS[1].x} y={PLINTHS[1].h} z={PLINTHS[1].z} height={0.46} />
     </group>
   )
 }
